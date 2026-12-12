@@ -4,9 +4,8 @@
 name: Skill Tests
 
 # Runs this repo's behavioural tests (tests/*.sh) via the skill-repo-skill
-# reusable: the shipped skills/go-development/scripts/verify-go-project.sh,
-# Build/Scripts/check-plugin-version.sh and the pre-push hook. The other
-# workflows validate structure, lint and security; none of them executes a
+# reusable: the shipped skills/go-development/scripts/verify-go-project.sh. The
+# other workflows validate structure, lint and security; none of them executes a
 # script. Not part of the central skill template.
 
 on:
