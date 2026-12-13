@@ -15,9 +15,6 @@ Production-grade Go development patterns for building resilient services, job sc
 │   ├── references/                 # Detailed reference docs (see below)
 │   └── scripts/
 │       └── verify-go-project.sh    # Go project verification
-├── Build/
-│   ├── Scripts/                    # Build/validation scripts
-│   └── hooks/                      # Git hook templates (pre-push)
 ├── scripts/
 │   └── verify-harness.sh           # Harness consistency checker
 ├── tests/                          # Behavioural tests for the scripts
@@ -32,7 +29,6 @@ Production-grade Go development patterns for building resilient services, job sc
 No build system scripts defined in composer.json. Basic operations:
 
 - `bash tests/verify-go-project.sh` -- test the Go project verifier
-- `bash tests/check-plugin-version.sh` -- test the plugin version check and pre-push hook
 - `bash skills/go-development/scripts/verify-go-project.sh <dir>` -- verify a Go project's setup
 - `bash scripts/verify-harness.sh --status` -- check harness maturity level
 - `pre-commit run --all-files` -- run the local lint hooks (the local counterpart of Skill Validation)

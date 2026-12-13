@@ -13,7 +13,7 @@ This document states what a user can expect from this repository in terms of sec
 | Verifier script | `skills/go-development/scripts/verify-go-project.sh` | On the user's machine, in the Go project directory it is given. |
 | Checkpoints | `skills/go-development/checkpoints.yaml` | Only when an assessment tool runs its `command` patterns in a user's project, or hands its `llm_reviews` prompts to a model. |
 | Eval definitions | `skills/go-development/evals/evals.json` | Data read by the eval validator; not executed. |
-| Repository checks | `Build/Scripts/check-plugin-version.sh`, `Build/hooks/pre-push`, `scripts/verify-harness.sh`, `tests/*.sh` | In this repository's CI and on contributors' machines. |
+| Repository checks | `.pre-commit-config.yaml`, `scripts/verify-harness.sh`, `tests/*.sh` | In this repository's CI and on contributors' machines (`.envrc` installs the pre-commit hooks). |
 
 The repository ships no server component, no container image and no Go code. It stores nothing and handles no user accounts or credentials of its own.
 
@@ -31,7 +31,7 @@ The repository ships no server component, no container image and no Go code. It 
 - **Assessed Go project.** `verify-go-project.sh` reads files below the directory it is given and runs `go vet ./...` inside it. The project's `go.mod`, source and build configuration are input from outside this repository; `go vet` compiles the packages and resolves their modules through the user's Go toolchain and module settings.
 - **Assessment tool.** `checkpoints.yaml` patterns of `type: command` run as shell commands in the assessed project's working directory with the privileges of whoever starts the tool.
 - **GitHub API.** `scripts/verify-harness.sh` sends one read request (`gh api repos/<org>/.github/contents/pull_request_template.md`) with the contributor's `gh` authentication, and ignores its failure.
-- **Contributors.** Changes reach `main` through pull requests, checked by the workflows in `.github/workflows/`. `.envrc` (used by direnv) sets `core.hooksPath` to `Build/hooks`, so a contributor who allows it runs the repository's `pre-push` hook.
+- **Contributors.** Changes reach `main` through pull requests, checked by the workflows in `.github/workflows/`. `.envrc` (used by direnv) installs the hooks of `.pre-commit-config.yaml`, so a contributor who allows it runs them on each commit.
 - **CI.** Workflows run on GitHub-hosted runners with `permissions: {}` at the top level and grant each job only the scopes its called reusable workflow needs (`.github/workflows/*.yml`). The two `pull_request_target` workflows (`auto-merge-deps.yml`, `labeler.yml`) only call reusables that merge or label and do not check out pull request code; `auto-merge-deps.yml` passes two named secrets instead of `secrets: inherit`.
 
 ## Threats and countermeasures
@@ -43,21 +43,21 @@ The repository ships no server component, no container image and no Go code. It 
 | A missing item stops the run, and the result hides the remaining checks | Counters are incremented with `X=$((X + 1))`, which cannot fail under `set -e`; the summary and exit status always follow all sections | `verify-go-project.sh`; `tests/verify-go-project.sh` ("missing go.mod does not stop the run", "go vet findings do not stop the run") |
 | A `go vet` finding or a missing `go.mod` is reported as a pass | Both increment the error count; any error makes the verifier exit 1 | `verify-go-project.sh`; `tests/verify-go-project.sh` ("missing go.mod fails", "go vet findings fail the run") |
 | A checkpoint modifies the assessed project | Every `command` pattern is a `test`, `find` or `grep` pipeline that only reads files and exits with a status; the other checkpoints are file-existence, content and regex checks and model prompts | `checkpoints.yaml` |
-| A release is tagged with a version that disagrees with `plugin.json` | The pre-push hook runs `check-plugin-version.sh`, which fails when a semver tag at `HEAD` differs from `.claude-plugin/plugin.json` | `Build/hooks/pre-push`, `Build/Scripts/check-plugin-version.sh`; `tests/check-plugin-version.sh` |
+| A release is tagged with a version that disagrees with `plugin.json` | The release workflow stops before it builds or publishes anything when the tag differs from the version in `.claude-plugin/plugin.json` | `.github/workflows/release.yml` (the skill-repo-skill reusable it calls) |
 | A released archive is tampered with | The release workflow publishes a Cosign-signed `SHA256SUMS.txt` and build-provenance attestations for the archives | `.github/workflows/release.yml` (calls the skill-repo-skill release reusable) |
 | A secret is committed | Betterleaks scans every push to `main` and every pull request to `main` | `.github/workflows/security.yml` |
 | A vulnerable or malicious dependency is added | Dependency review checks the dependencies a pull request adds or changes against known vulnerabilities; Composer Audit checks the Composer dependency (`netresearch/composer-agent-skill-plugin`) against known advisories; Renovate proposes updates, including pre-commit hook revisions | `.github/workflows/security.yml`, `composer.json`, `renovate.json` |
 | Insecure code or workflow patterns | Opengrep scans the code for insecure patterns; zizmor analyses the workflows; ShellCheck runs on every `*.sh` file in Skill Validation, and the pre-commit hook runs it at its default `style` severity | `.github/workflows/security.yml`, `.github/workflows/lint.yml`, `.pre-commit-config.yaml` |
 | A behaviour change in a shipped script goes unnoticed | Skill Tests runs `tests/**/*.sh` on every pull request and fails when scripts ship under `skills/*/scripts/` without a test run | `.github/workflows/tests.yml`, `tests/` |
-| A failing step continues with partial state | `check-plugin-version.sh` and `verify-harness.sh` run with `set -euo pipefail`; `verify-go-project.sh` runs with `set -e` and counts results without commands that can fail | the scripts named |
+| A failing step continues with partial state | `verify-harness.sh` runs with `set -euo pipefail`; `verify-go-project.sh` runs with `set -e` and counts results without commands that can fail | the scripts named |
 
 Which of these checks must pass before a pull request can merge is set in the branch protection of `main`, not in this repository.
 
 ## Secure design principles applied
 
 - **Least privilege:** the file checks of the verifier and the checkpoints only read (for `go vet`, see requirement 1); `verify-harness.sh` sends one read request. Workflows start from `permissions: {}` and grant per job.
-- **Fail-safe defaults:** the verifier exits 1 on any error and prints every check; `check-plugin-version.sh` fails when it cannot read a version while a semver tag is present.
-- **Economy of mechanism:** the scripts need bash, coreutils, `find`, `grep`, `sed`, `awk`, `git` and, for the version check, `python3`; the verifier uses `go` only when it is installed.
+- **Fail-safe defaults:** the verifier exits 1 on any error and prints every check.
+- **Economy of mechanism:** the scripts need bash, coreutils, `find`, `grep`, `sed`, `awk` and `git`; the verifier uses `go` only when it is installed.
 - **Open design:** everything the skill tells an agent to do is plain text in `SKILL.md` and `references/`, reviewable before use.
 
 ## What a user cannot expect
