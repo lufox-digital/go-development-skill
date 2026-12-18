@@ -1,6 +1,6 @@
 {
   "name": "go-development",
-  "version": "1.17.0",
+  "version": "1.17.1",
   "description": "Production-grade Go development patterns for resilient services",
   "author": {
     "name": "Lufox Digital GmbH",
