@@ -608,6 +608,17 @@ cfg := simpleldap.Config{
 }
 ```
 
+### Reading Lock, Expiry and Policy Attributes
+
+Code that decides from directory attributes whether an account is locked or a password expired gets these points wrong most often. For the lock state, use `AccountLockStateFor` from simple-ldap-go instead of your own evaluation. On OpenLDAP it reads the clock before its searches, so until lufox-digital/simple-ldap-go#316 is fixed it can report a temporary lock that ended during a slow search. Do not rely on `PasswordExpiryFor` for "never expires" on OpenLDAP until lufox-digital/simple-ldap-go#302 is fixed: it returns `PasswordNeverExpires` also when `pwdMaxAge` is hidden.
+
+- **Attribute names ignore case.** A server may return `pwdaccountlockedtime`. go-ldap's `GetAttributeValue` compares the exact spelling and then returns `""`; use `GetEqualFoldAttributeValue` or `GetEqualFoldAttributeValues`.
+- **A missing value is not proof that the value is unset.** An access rule can hide an attribute, and the entry then looks the same as one without it. Report "unknown" until absence is proven, never "not locked" or "never expires". On OpenLDAP, a base search on the entry with the filter `(!(attr=*))` proves absence: it matches only when this bind may search the attribute and the entry does not hold it. Do not use that proof on another server without testing it there. On Active Directory, report a missing `msDS-User-Account-Control-Computed` as unknown.
+- **A context does not stop a bind.** `Conn.Bind` takes no context and waits until the server answers or the connection breaks. Call `conn.SetTimeout` before the bind. It limits the wait for the response, not a blocked write, and applies to every later request on that connection. Close the connection when a bind times out, because the server may still complete it.
+- **A search ended by its context looks like an empty result.** `SearchAsync` ends when its context ends, but `Err()` is then nil. Check `ctx.Err()` after the loop, and treat an empty answer on a closing connection (`conn.IsClosing()`) as an error.
+- **A DN can hold an escaped comma** (`CN=Doe\, Jane,OU=Users,DC=example,DC=com`). Do not split a DN on `,`: parse it with `ldap.ParseDN` and compare with `DN.EqualFold`.
+- **Take the time after the read.** Read the clock when the attributes have arrived, not before the search. With an earlier clock, a slow search can report a lock that has already ended, or miss an expiry that has already passed.
+
 ### IPv6-Safe Host:Port Formatting
 
 Use `net.JoinHostPort` instead of `fmt.Sprintf` for constructing address strings. `go vet` flags `fmt.Sprintf("%s:%d", host, port)` because it produces invalid addresses for IPv6 hosts (e.g., `::1:389` instead of `[::1]:389`).
