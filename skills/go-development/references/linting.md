@@ -64,7 +64,7 @@ linters:
     gocyclo:
       min-complexity: 15
     gocognit:
-      min-complexity: 30
+      min-complexity: 15  # same threshold as SonarCloud go:S3776
     funlen:
       lines: 80
       statements: 50
@@ -503,9 +503,13 @@ pre-commit:
 | Metric | Threshold | Action if Exceeded |
 |--------|-----------|-------------------|
 | Cyclomatic (gocyclo) | 15 | Refactor or document why justified |
-| Cognitive (gocognit) | 30 | Simplify or add exclusion with rationale |
+| Cognitive (gocognit) | 15 | Simplify or add exclusion with rationale |
 | Function Length | 80 lines | Extract helper functions |
 | Nesting Depth | 4 levels | Refactor with early returns |
+
+The cognitive limit is SonarCloud's: it reports `go:S3776` above 15, so a higher gocognit limit lets a function pass locally and fail after the push.
+
+If a repository already has functions above 15, check only the functions a change adds or raises. `golangci-lint run --new-from-merge-base=origin/main` does not do that for gocognit: it reports a function only when its `func` line changed, so an existing function that grows past the limit passes. Compare `gocognit` output of the merge base and the branch instead.
 
 ### When Complexity is Justified
 
