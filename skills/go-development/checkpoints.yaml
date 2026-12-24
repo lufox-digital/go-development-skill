@@ -39,8 +39,8 @@ mechanical:
 
   # === LINTING CONFIGURATION ===
   - id: GD-05
-    type: command
-    pattern: "test -f .golangci.yml || test -f .golangci.yaml || test -f .golangci.toml"
+    type: file_exists
+    target: "{.golangci.yml,.golangci.yaml,.golangci.toml,.golangci.json}"
     severity: warning
     desc: "golangci-lint config should exist (.golangci.yml or similar)"
 
@@ -133,15 +133,16 @@ mechanical:
 
   # === GOLANGCI-LINT V2 CONFIG ===
   - id: GD-18
-    type: command
-    pattern: "test -f .golangci.yml && grep -q 'version:' .golangci.yml || test -f .golangci.yaml && grep -q 'version:' .golangci.yaml || true"
+    type: regex
+    target: "{.golangci.yml,.golangci.yaml,.golangci.toml,.golangci.json}"
+    pattern: "^\\s*[\"']?version[\"']?\\s*[:=]\\s*[\"']?2\\b"
     severity: info
-    desc: "golangci-lint config should declare version field (v2 format)"
+    desc: "golangci-lint config should declare version 2 (v2 format)"
 
   # === FUZZ TESTS ===
   - id: GD-19
     type: command
-    pattern: "find . -name '*_test.go' -not -path './vendor/*' | xargs grep -l 'func Fuzz' 2>/dev/null | head -1 | grep -q . || true"
+    pattern: "grep -rqE '^func Fuzz[A-Z_0-9]' --include='*_test.go' --exclude-dir=vendor ."
     severity: info
     desc: "Project should have fuzz test functions (Fuzz*) for parser/input code"
 
