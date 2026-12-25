@@ -135,14 +135,14 @@ mechanical:
   - id: GD-18
     type: regex
     target: "{.golangci.yml,.golangci.yaml,.golangci.toml,.golangci.json}"
-    pattern: "^\\s*[\"']?version[\"']?\\s*[:=]\\s*[\"']?2\\b"
+    pattern: "(^\\s*[\"']?|[{,]\\s*\")version[\"']?\\s*[:=]\\s*[\"']?2\\b"
     severity: info
     desc: "golangci-lint config should declare version 2 (v2 format)"
 
   # === FUZZ TESTS ===
   - id: GD-19
     type: command
-    pattern: "grep -rqE '^func Fuzz[A-Z_0-9]' --include='*_test.go' --exclude-dir=vendor ."
+    pattern: "grep -rqE '^func Fuzz[^[:lower:]]' --include='*_test.go' --exclude-dir=vendor ."
     severity: info
     desc: "Project should have fuzz test functions (Fuzz*) for parser/input code"
 
