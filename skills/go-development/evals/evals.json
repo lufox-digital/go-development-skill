@@ -396,5 +396,30 @@
         "pattern": "(codecov|ignore)"
       }
     ]
+  },
+  {
+    "name": "codecov_patch_uncovered_lines",
+    "prompt": "codecov/patch is red on pull request 1075 of our public Go repository with \"2 lines missing coverage\". Give me a command that prints these two lines from the Codecov API.",
+    "assertions": [
+      {
+        "type": "content",
+        "pattern": "compare/\\?pullid="
+      },
+      {
+        "type": "content",
+        "pattern": "\\.coverage\\.head\\s*==\\s*1"
+      },
+      {
+        "type": "must_not",
+        "pattern": "\\.coverage\\.head\\s*==\\s*0"
+      }
+    ],
+    "samples": {
+      "passing": "curl -s 'https://api.codecov.io/api/v2/github/OWNER/repos/REPO/compare/?pullid=1075' | jq -r '.files[] | .name.head as $f | .lines[] | select(.added and .coverage.head == 1) | \"\\($f):\\(.number.head) \\(.value)\"'\n\nIn this answer 1 is a miss, 0 a hit and 2 a partial line.",
+      "failing": [
+        "curl -s 'https://api.codecov.io/api/v2/github/OWNER/repos/REPO/compare/?pullid=1075' | jq -r '.files[] | .lines[] | select(.coverage.head == 0)'\n\n0 means that the line was not covered.",
+        "Open the pull request on codecov.io and look for the red lines."
+      ]
+    }
   }
 ]
