@@ -178,6 +178,17 @@ pattern compiled, which is how you confirm an `ignore` entry can match at all:
 curl -X POST --data-binary @codecov.yml https://codecov.io/validate
 ```
 
+**Which lines does a red `codecov/patch` mean?** Ask the comparison instead of guessing; for a public repository it needs no token. In `coverage`, `0` is a hit, `1` a miss and `2` a partial hit, so `0` is not the uncovered line:
+
+```bash
+curl -s "https://api.codecov.io/api/v2/github/<org>/repos/<repo>/compare/?pullid=<n>" \
+  | jq -r 'if .files then .files[] | .name.head as $f | .lines[]
+      | select(.added and (.coverage.head == 1 or .coverage.head == 2)) | "\($f):\(.number.head) \(.value)"
+    else .detail end'
+```
+
+An answer that holds only `detail` says nothing about the coverage. Ask again later when it names a rate limit (`Github API rate limit error: Forbidden`); any other `detail`, such as `No Pull matches the given query.` or `Sorry, we are missing a commit for that pull request.`, names a problem with the request or the upload.
+
 Two neighbouring traps once the paths are correct:
 
 - **Per-flag `paths:` filters** are worth a second look, not an automatic
