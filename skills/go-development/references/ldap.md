@@ -761,6 +761,8 @@ func TestLDAPIntegration(t *testing.T) {
 }
 ```
 
+Wait for readiness with `WaitingFor` only, and add no `time.Sleep` after it: a fixed pause is paid once per container, not once per run. `slapd` logs `slapd starting` after the image has loaded its bootstrap data. In lufox-digital/simple-ldap-go a 5 s sleep and a 2 s poll interval in a suite that starts more than 100 containers made the CI job take 14.3 minutes; with `wait.ForAll(wait.ForLog("slapd starting"), wait.ForListeningPort("389/tcp"))`, both with `WithPollInterval(100*time.Millisecond)`, it takes 3.7 minutes (lufox-digital/simple-ldap-go#333).
+
 ### CI Service Container Pattern (Without Testcontainers)
 
 For CI environments where testcontainers are not available, use GitHub Actions service containers with a `skipIfNoLDAP` pattern:
