@@ -42,7 +42,7 @@ Binaries for `linux/386` etc. land in `bin/<name>-linux-386`. The Dockerfile's b
 
 ## binaries job
 
-Calls `netresearch/.github/.github/workflows/build-go-attest.yml@main` from a matrix. Key inputs:
+Calls `lufox-digital/.github/.github/workflows/build-go-attest.yml@main` from a matrix. Key inputs:
 
 ```yaml
 strategy:
