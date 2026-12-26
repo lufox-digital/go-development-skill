@@ -705,6 +705,7 @@ package ldap_test
 import (
     "context"
     "testing"
+    "time"
 
     "github.com/testcontainers/testcontainers-go"
     "github.com/testcontainers/testcontainers-go/wait"
@@ -724,7 +725,10 @@ func setupOpenLDAPContainer(t *testing.T) (host string, port int, cleanup func()
             // Despite the name, a value without {SCHEME} prefix is stored as cleartext.
             "OPENLDAP_BOOTSTRAP_DATA_ROOT_PASSWORD_HASHED": "admin", // OK for ephemeral test container
         },
-        WaitingFor: wait.ForLog("slapd starting"),
+        WaitingFor: wait.ForAll(
+            wait.ForLog("slapd starting").WithPollInterval(100*time.Millisecond),
+            wait.ForListeningPort("389/tcp").WithPollInterval(100*time.Millisecond),
+        ),
     }
 
     container, err := testcontainers.GenericContainer(ctx, testcontainers.GenericContainerRequest{
@@ -761,7 +765,7 @@ func TestLDAPIntegration(t *testing.T) {
 }
 ```
 
-Wait for readiness with `WaitingFor` only, and add no `time.Sleep` after it: a fixed pause is paid once per container, not once per run. `slapd` logs `slapd starting` after the image has loaded its bootstrap data. In lufox-digital/simple-ldap-go a 5 s sleep and a 2 s poll interval in a suite that starts more than 100 containers made the CI job take 14.3 minutes; with `wait.ForAll(wait.ForLog("slapd starting"), wait.ForListeningPort("389/tcp"))`, both with `WithPollInterval(100*time.Millisecond)`, it takes 3.7 minutes (lufox-digital/simple-ldap-go#333).
+Wait for readiness with `WaitingFor` only, and add no `time.Sleep` after it: a fixed pause is paid once per container, not once per run. `slapd` logs `slapd starting` after the image has loaded its bootstrap data. In lufox-digital/simple-ldap-go a 5 s sleep and a 2 s poll interval in a suite that starts more than 100 containers made the CI job take 14.3 minutes; with the two wait strategies of the example, each polled every 100 ms, it takes 3.7 minutes (lufox-digital/simple-ldap-go#333).
 
 ### CI Service Container Pattern (Without Testcontainers)
 
