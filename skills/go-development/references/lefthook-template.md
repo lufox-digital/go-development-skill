@@ -55,12 +55,14 @@ pre-push:
       # refs, so the step needs use_stdin (without it, the step hung on read
       # with lefthook 1.13.6).
       use_stdin: true
+      files: echo lefthook.yml   # your config file; see "A pre-push step that is skipped"
       run: |
+        : {files}
         while read -r _ local_sha _ remote_sha; do
           case "$local_sha" in *[!0]*) ;; *) continue ;; esac  # a deleted ref
           case "$remote_sha" in
             *[!0]*) if git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-                      range="$remote_sha..$local_sha"
+                      range="$local_sha --not $remote_sha --remotes"
                     else
                       range="$local_sha --not --remotes"      # force push without a fetch
                     fi ;;
@@ -75,7 +77,9 @@ pre-push:
         done
     no-rebase-in-progress:
       # While a rebase is stopped, the branch still points to its old commits.
+      files: echo lefthook.yml   # your config file; see "A pre-push step that is skipped"
       run: |
+        : {files}
         for p in rebase-merge rebase-apply/rebasing; do # a stopped "git am" has no "rebasing"
           [ ! -e "$(git rev-parse --git-path "$p")" ] || {
             echo "A rebase is in progress. Finish or abort it before the push."; exit 1; }
@@ -102,6 +106,19 @@ the exit code of a rebase that had stopped at a conflict, and the pull request
 opened with the old commits. The `no-rebase-in-progress` step stops every push
 from the worktree in which the rebase is stopped, but not one from another
 worktree of the same clone.
+
+**A pre-push step that is skipped.** lefthook compares `HEAD` with the remote,
+not the branch that you push. If `HEAD` has no added or modified files compared
+with the remote, it skips each step that has no `files:` and `{files}` of its
+own, with `(skip) no matching push files`, and the push goes through (measured
+with 1.13.6 in a clone that has `origin/HEAD` or whose checked-out branch has an
+upstream). Two cases: a rebase stopped at its first commit, and
+`git push origin feature` while `main` is checked out. The `signatures` and
+`no-rebase-in-progress` steps run in these cases because of two lines: `files:`
+with a command that prints an existing file, and `{files}` in `run`. One of the
+two lines alone is not enough, and a file name that does not exist switches the step off. The `lint`
+and `test` steps do not have these lines, because they check the files of `HEAD`
+and not the pushed branch. A push that only deletes files skips them too.
 
 **Pre-push timeout pitfall.** The `-short -timeout=60s` smoke-test stays fast
 *only if* slow/integration tests honor `-short` with a
