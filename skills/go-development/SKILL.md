@@ -51,7 +51,7 @@ Load as needed:
 | `references/architecture.md` | Package structure, state mutation completeness |
 | `references/logging.md` | Structured logging with log/slog, migration from logrus |
 | `references/cron-scheduling.md` | go-cron patterns: named jobs, runtime updates, resilience |
-| `references/resilience.md` | Pointer to go-cron's built-in retry/circuit-breaker/timeout wrappers |
+| `references/resilience.md` | Pointer to go-cron's built-in retry/circuit-breaker/timeout wrappers; connection pool whose dials block callers |
 | `references/docker.md` | Docker client patterns, buffer pooling |
 | `references/ldap.md` | LDAP/Active Directory integration |
 | `references/testing.md` | Build tags, resource isolation, race gotchas |

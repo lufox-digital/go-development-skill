@@ -98,11 +98,15 @@ func (p *ClientPool) Get() (*Client, error) {
     select {
     case client := <-p.pool:
         // Test connection
-        if err := client.conn.Bind(p.cfg.BindDN, p.cfg.BindPW); err == nil {
+        err := client.conn.Bind(p.cfg.BindDN, p.cfg.BindPW)
+        if err == nil {
             return client, nil
         }
-        // Connection dead, create new
         client.Close()
+        if refusesLogin(err) {
+            return nil, err // a new connection sends the same refused login again
+        }
+        // Connection dead, create new
     default:
         // Pool empty
     }
@@ -120,6 +124,47 @@ func (p *ClientPool) Put(client *Client) {
     }
 }
 ```
+
+### After a refused login, the pool must not dial on its own
+
+A directory can lock an account after a few refused logins. A pool that opens
+connections in the background (a refill up to a minimum, the replacement of a
+leaked connection) goes on with the old password after a password change, also
+when the application is idle. A growing pause between the attempts does not
+solve this: with 30 seconds, doubled up to one hour, the pool still sends seven
+logins in the first 32 minutes.
+
+Stop the background dials after a refused login, and start them again when a
+caller has opened a connection. Then only real requests send a login, and the
+pool recovers without a restart.
+
+```go
+func refusesLogin(err error) bool {
+    return ldap.IsErrorAnyOf(err,
+        ldap.LDAPResultInvalidCredentials,          // 49
+        ldap.LDAPResultInappropriateAuthentication, // 48: account without a password
+        ldap.LDAPResultUnwillingToPerform,          // 53: locked or inactive account
+        ldap.LDAPResultConstraintViolation)         // 19
+}
+```
+
+- `busy` (51), `unavailable` (52) and network errors are no refusals. Retry
+  these at the next interval.
+- A background check that tests idle connections with `Bind` sends the login too,
+  once for each connection. Let the background check test with a search. Keep the
+  `Bind` in `Get` of the sample pool: it also restores the service account, see
+  the next section.
+- Only the credentials of the pool count. A user's wrong password must not stop
+  the background dials.
+- Test it with a server in the test process that refuses the bind and counts it:
+  after several health checks the count is 1.
+
+A dial that the server never answers is the other case: it holds a place of the
+pool while callers wait. See `references/resilience.md` § A Dial That Blocks
+Other Callers.
+
+simple-ldap-go does both since
+[PR 340](https://github.com/lufox-digital/simple-ldap-go/pull/340).
 
 ### Identity leak: rebind pooled connections after a user bind
 
