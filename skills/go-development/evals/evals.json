@@ -421,5 +421,33 @@
         "Open the pull request on codecov.io and look for the red lines."
       ]
     }
+  },
+  {
+    "name": "closed_channels_flaky_test",
+    "prompt": "Our Go test calls Wait(ctx, id), which returns a status channel and an error channel and closes both when it ends. The test selects over the two channels and expects the error of a missing container. It failed once in CI with \"got status 0 instead of an error\", and 5,000 local runs with -race are green. What is the cause, and how do we fix the test?",
+    "assertions": [
+      {
+        "type": "content",
+        "pattern": "clos(ed|es|ing)"
+      },
+      {
+        "type": "content",
+        "pattern": "(zero value|status 0|random|either one)"
+      },
+      {
+        "type": "content",
+        "pattern": "(<-\\s*errCh|one after the other|sequential|, ok\\b)"
+      },
+      {
+        "type": "must_not",
+        "pattern": "(add|use|wrap)[^.]{0,30}(retry|retries|longer timeout|time\\.Sleep)"
+      }
+    ],
+    "samples": {
+      "passing": "Wait closes both channels. When it has ended before the test reads, the closed status channel is ready as well, select picks one at random, and the receive gives the zero value, status 0. Read one after the other: err := <-errCh returns in every case, because errCh is closed at the end; then check that _, ok := <-respCh gives ok == false. Measure under load, many processes at the same time, before and after.",
+      "failing": [
+        "The daemon is slow in CI. Add a retry around the test and use a longer timeout."
+      ]
+    }
   }
 ]
