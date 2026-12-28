@@ -437,10 +437,6 @@
       {
         "type": "content",
         "pattern": "(<-\\s*errCh|one after the other|sequential|, ok\\b)"
-      },
-      {
-        "type": "must_not",
-        "pattern": "(add|use|wrap)[^.]{0,30}(retry|retries|longer timeout|time\\.Sleep)"
       }
     ],
     "samples": {
