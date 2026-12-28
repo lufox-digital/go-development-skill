@@ -124,6 +124,7 @@ def run(command, copy, args):
         start_new_session=True,
     )
     pipe = process.stdout
+    assert pipe  # because of stdout=PIPE
     os.set_blocking(pipe.fileno(), False)
     output, stopped = bytearray(), ""
     deadline = time.monotonic() + args.timeout
