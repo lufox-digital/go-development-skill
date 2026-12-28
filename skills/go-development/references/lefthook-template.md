@@ -62,7 +62,7 @@ pre-push:
           case "$local_sha" in *[!0]*) ;; *) continue ;; esac  # a deleted ref
           case "$remote_sha" in
             *[!0]*) if git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
-                      range="$remote_sha..$local_sha"
+                      range="$local_sha --not $remote_sha --remotes"
                     else
                       range="$local_sha --not --remotes"      # force push without a fetch
                     fi ;;
@@ -109,13 +109,14 @@ worktree of the same clone.
 
 **A pre-push step that is skipped.** lefthook compares `HEAD` with the remote,
 not the branch that you push. If `HEAD` has no added or modified files compared
-with the remote, it skips every step with `(skip) no matching push files`, and
-the push goes through (measured with 1.13.6 in a clone that has `origin/HEAD` or
-whose checked-out branch has an upstream). Two cases: a rebase stopped at its
-first commit, and `git push origin feature` while `main` is checked out. The two
-steps above run in these cases because of two lines: `files:` with a command that
-prints an existing file, and `{files}` in `run`. One of the two lines alone is
-not enough, and a file name that does not exist switches the step off. The `lint`
+with the remote, it skips each step that has no `files:` and `{files}` of its
+own, with `(skip) no matching push files`, and the push goes through (measured
+with 1.13.6 in a clone that has `origin/HEAD` or whose checked-out branch has an
+upstream). Two cases: a rebase stopped at its first commit, and
+`git push origin feature` while `main` is checked out. The `signatures` and
+`no-rebase-in-progress` steps run in these cases because of two lines: `files:`
+with a command that prints an existing file, and `{files}` in `run`. One of the
+two lines alone is not enough, and a file name that does not exist switches the step off. The `lint`
 and `test` steps do not have these lines, because they check the files of `HEAD`
 and not the pushed branch. A push that only deletes files skips them too.
 
