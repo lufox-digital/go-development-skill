@@ -18,16 +18,20 @@ trap 'rm -rf "$WORK"' EXIT
 fail=0
 count=0
 check() { # check <expectation> <status>
+    local expectation="$1" status="$2"
     count=$((count + 1))
-    if [ "$2" -eq 0 ]; then
-        echo "ok   $1"
+    if [[ "$status" -eq 0 ]]; then
+        echo "ok   $expectation"
     else
-        echo "FAIL $1"
+        echo "FAIL $expectation"
         echo "$out"
         fail=1
     fi
 }
-has() { grep -qE -- "$1" <<<"$out"; }
+has() {
+    local pattern="$1"
+    grep -qE -- "$pattern" <<<"$out"
+}
 
 TREE="$WORK/project"
 mkdir -p "$TREE/.git"
@@ -49,7 +53,8 @@ mutate() { # mutate <json> [options...] — sets out and rc
     rc=$?
 }
 one() { # one <name> <old> <new>
-    printf '{"name":"%s","file":"code.txt","old":"%s","new":"%s"}' "$1" "$2" "$3"
+    local name="$1" old="$2" new="$3"
+    printf '{"name":"%s","file":"code.txt","old":"%s","new":"%s"}' "$name" "$old" "$new"
 }
 
 mutate "[$(one limit limit=3 limit=4)]"
@@ -62,10 +67,10 @@ has '^SURVIVED +color$'; check "a survivor is reported" $?
 has '^1 SURVIVED, 1 caught$'; check "the last line counts the results" $?
 
 mutate "[$(one word limit=3 syntax)]"
-[ "$rc" -eq 1 ] && has '^DOES NOT BUILD +word$'; check "a mutation that does not build is not caught" $?
+[[ "$rc" -eq 1 ]] && has '^DOES NOT BUILD +word$'; check "a mutation that does not build is not caught" $?
 
 mutate "[$(one hang color=red crash)]"
-[ "$rc" -eq 1 ] && has '^UNCLEAR +hang$' && has 'timed out'; check "a failure without a failed test is unclear" $?
+[[ "$rc" -eq 1 ]] && has '^UNCLEAR +hang$' && has 'timed out'; check "a failure without a failed test is unclear" $?
 
 # Without the restore, the second mutation runs with the first one in place.
 printf 'size=1\n' >"$TREE/other.txt"
@@ -73,7 +78,7 @@ mutate "[$(one first limit=3 limit=4),{\"name\":\"second\",\"file\":\"other.txt\
 has '^caught +first$' && has '^SURVIVED +second$'; check "the file is restored between mutations" $?
 
 mutate "[$(one good limit=3 limit=4),$(one gone missing x),$(one twice = :),$(one same red red)]"
-[ "$rc" -eq 2 ] && has 'gone: .* 0 times' && has 'twice: .* 2 times' && has 'same: .* equal' && ! has '^caught'
+[[ "$rc" -eq 2 ]] && has 'gone: .* 0 times' && has 'twice: .* 2 times' && has 'same: .* equal' && ! has '^caught'
 check "a bad anchor stops the run before the first mutation" $?
 
 printf 'size=1\n' >"$WORK/outside.txt"
@@ -81,21 +86,69 @@ mutate '[{"name":"out","file":"../outside.txt","old":"size=1","new":"size=2"}]'
 check "a file outside the tree is refused" "$((rc != 2))"
 
 mutate '[{"name":"null","file":"code.txt","old":"limit=3","new":null}]'
-[ "$rc" -eq 2 ] && has 'mutation 1: TypeError'; check "a mutation without a text is refused" $?
+[[ "$rc" -eq 2 ]] && has 'mutation 1: TypeError'; check "a mutation without a text is refused" $?
 
 mkfifo "$TREE/pipe"
 mutate "[$(one limit limit=3 limit=4)]"
-[ "$rc" -eq 2 ] && has 'copy of .*pipe'; check "a tree that cannot be copied is no measurement" $?
+[[ "$rc" -eq 2 ]] && has 'copy of .*pipe'; check "a tree that cannot be copied is no measurement" $?
 rm "$TREE/pipe"
 
 mutate "[$(one limit limit=3 limit=4)]" --test 'exit 1'
-[ "$rc" -eq 2 ] && has 'unchanged copy does not pass'; check "a red start is no measurement" $?
+[[ "$rc" -eq 2 ]] && has 'unchanged copy does not pass'; check "a red start is no measurement" $?
 
 # shellcheck disable=SC2016 # the script's own shell expands it
 mutate "[$(one limit limit=3 limit=4)]" --test 'test -d {tree} && test ! -e {tree}/.git && test "$(pwd)" = {tree}'
 check "{tree} is the copy, without .git" "$((rc != 1))"
 
-[ "$(sha256sum "$TREE/code.txt")" = "$before" ]; check "the tree itself is unchanged" $?
+# A failing test can leave files that make every later run fail.
+mutate "[$(one first limit=3 limit=4),$(one second color=red color=blue)]" \
+    --test 'test ! -e left && { grep -q limit=3 code.txt || { touch left; echo "--- FAIL: TestLimit"; exit 1; }; }'
+has '^caught +first$' && has '^SURVIVED +second$'; check "files of an earlier run do not stay" $?
+
+mutate "[$(one limit limit=3 limit=4)]" --test 'echo "ok  	example.org/a	0.01s [no tests to run]"'
+[[ "$rc" -eq 2 ]] && has 'no test ran'; check "a filter that selects no test is no measurement" $?
+
+mutate "[$(one color color=red color=blue)]" \
+    --test 'echo "ok  	example.org/a	0.01s"; echo "ok  	example.org/b	0.01s [no tests to run]"'
+[[ "$rc" -eq 1 ]] && has '^SURVIVED +color$'; check "one package without a selected test is fine" $?
+
+chmod 444 "$TREE/code.txt"
+mutate "[$(one limit limit=3 limit=4)]"
+[[ "$rc" -eq 0 ]] && has '^caught +limit$'; check "a read-only file can be mutated" $?
+chmod 644 "$TREE/code.txt"
+
+mutate '[{"name":"git","file":".git/config","old":"a","new":"b"}]'
+[[ "$rc" -eq 2 ]] && has 'mutation 1: ValueError'; check "a file below .git is refused" $?
+
+mutate '[{"name":"bytes","file":"code.txt","old":"limit=3","new":"\ud800"}]'
+[[ "$rc" -eq 2 ]] && has 'mutation 1: UnicodeEncodeError'; check "a text that UTF-8 cannot hold is refused" $?
+
+ln -s "$TREE/code.txt" "$TREE/link"
+mutate "[$(one limit limit=3 limit=4)]" --test 'grep -q limit=3 link || { echo "--- FAIL: TestLink"; exit 1; }'
+[[ "$rc" -eq 0 ]] && has 'TestLink'; check "an absolute link into the tree points into the copy" $?
+rm "$TREE/link"
+
+mutate "[$(one limit limit=3 limit=4)]" --timeout 1 \
+    --test 'grep -q limit=3 code.txt || { echo loop; sleep 20; exit 1; }'
+[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$' && has 'stopped after 1 s'; check "a command that hangs ends after the time limit" $?
+
+SECONDS=0
+mutate "[$(one limit limit=3 limit=4)]" --test "{ sleep 3; touch $WORK/late; } & $TEST"
+check "a process left in the background does not hold the run" "$((rc != 0 || SECONDS >= 3))"
+sleep 3
+late=0
+[[ -e "$WORK/late" ]] && late=1
+check "a process left in the background is ended" "$late"
+
+mutate "[$(one limit limit=3 limit=4)]" --failed-re '^(?:FAIL (\S+)|ERROR)' \
+    --test 'grep -q limit=3 code.txt || { echo ERROR; exit 1; }'
+[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$'; check "a match without a name is unclear" $?
+
+mutate "[$(one limit limit=3 limit=4)]" \
+    --test 'grep -q limit=3 code.txt || { echo "x--- FAIL: TestLimit (0.00s)"; exit 1; }'
+check "output without a line end before the marker" "$((rc != 0))"
+
+[[ "$(sha256sum "$TREE/code.txt")" = "$before" ]]; check "the tree itself is unchanged" $?
 
 echo "$count checks"
 exit "$fail"

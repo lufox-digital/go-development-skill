@@ -277,29 +277,37 @@ file:
 ```
 
 ```bash
-PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${CLAUDE_SKILL_DIR}" ">=3.11") && env -u VIRTUAL_ENV -u CONDA_PREFIX uv run --python "$PY" "${CLAUDE_SKILL_DIR}/scripts/mutate.py" --tree . --mutations mutations.json --build 'go vet ./...' --test 'go test -count=1 -run TestPool ./...'
+PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${CLAUDE_SKILL_DIR}" ">=3.11") && env -u VIRTUAL_ENV -u CONDA_PREFIX uv run --python "$PY" "${CLAUDE_SKILL_DIR}/scripts/mutate.py" --tree . --mutations mutations.json --build "go test -run '^$' ./..." --test 'go test -count=1 -run TestPool ./...'
 ```
 
-- **It works on a copy without `.git`,** so an uncommitted guard is safe and an
-  interrupted run leaves no mutation behind. `git checkout -- <file>` as a
-  restore step discards such a guard, because it goes back to the last commit.
+- **Each mutation gets a fresh copy without `.git`,** so an uncommitted guard is
+  safe, an interrupted run leaves no mutation behind, and a file that a failing
+  test writes does not make the next mutation look caught. A loop that restores
+  with `git checkout -- <file>` discards an uncommitted guard, because that
+  command goes back to the last commit.
 - **It checks every `old` text before the first run, and runs the unchanged copy
-  first.** A list with a wrong anchor, or a suite that is red already, gives exit
-  status 2 and no result.
+  first.** A list with a wrong anchor, a suite that is red already, or a `-run`
+  pattern that selects no test gives exit status 2 and no result.
 - **`caught` needs the name of a failed test.** The other results are
   `SURVIVED`, `DOES NOT BUILD` and `UNCLEAR` (the command failed and named no
-  test, for example after `panic: test timed out`). The exit status is 0 only
-  when every mutation was caught.
+  test, for example after `panic: test timed out`, or it ran longer than
+  `--timeout`, 900 seconds by default). The exit status is 0 only when every
+  mutation was caught.
 - Where a mutation orphans a symbol, keep the symbol in use
   (`_ = slices.Clone(x)`, `_ = uuid.New()`), so that the defect is the only
   change.
 - For a runner in a container, write `{tree}` in both commands where the path of
-  the copy belongs: `--test 'docker run --rm -v {tree}:/src:ro …'`.
+  the copy belongs: `--test 'docker run --rm -v {tree}:/src:ro …'`. The time
+  limit ends only the `docker` command, not the container, so give the tests a
+  limit of their own (`go test -timeout`).
 
-`go vet` is the gate rather than `go build`, because `go test` runs vet too. A
-mutation that builds and only trips vet — a `%d` verb given a string, say —
-passes a `go build` guard and then produces the identical
-`FAIL [build failed]` the section is about.
+`go test -run '^$'` is the gate, because it compiles the packages with their
+tests and applies the same vet checks as the test run, but runs no test. A
+mutation that builds and only trips one of these checks — a `%d` verb given a
+string, say — passes a `go build` guard and then produces the identical
+`FAIL [build failed]` the section is about. `go vet ./...` is too strict: it runs
+more checks than `go test`, so a mutation that the tests can run, such as an
+early `return`, counts as not built.
 
 A mutation that survives is the finding. Before writing the test that catches it,
 check the assertion will reach the mutated code at all: a test that rebuilds the

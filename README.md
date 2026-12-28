@@ -235,6 +235,7 @@ bash tests/mutate.sh             # skills/go-development/scripts/mutate.py
 ```
 
 - `tests/verify-go-project.sh` runs the verifier against fixture projects with a stub `go` on `PATH` that records where `go vet` ran and exits with a chosen status, or with no `go` on `PATH` at all. It checks the exit codes, that every section runs after a failed item, the error and warning counts, and that a relative project path is resolved correctly.
+- `tests/mutate.sh` runs the mutation runner against a small text project whose build and test are shell commands. It checks the four results, the exit codes, the refused inputs, that each mutation gets a fresh copy, and the time limit.
 
 Each check prints `ok` or `FAIL`; a `FAIL` line names the expectation that was not met and is followed by the script's output. A test file exits 1 when any check failed. In CI, the Skill Tests workflow (`.github/workflows/tests.yml`) runs every `tests/**/*.sh` on each pull request and on pushes to `main`, and fails when the repository ships scripts under `skills/*/scripts/` but no test ran.
 
