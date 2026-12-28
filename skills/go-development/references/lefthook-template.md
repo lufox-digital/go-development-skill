@@ -76,8 +76,8 @@ pre-push:
     no-rebase-in-progress:
       # While a rebase is stopped, the branch still points to its old commits.
       run: |
-        for d in rebase-merge rebase-apply; do
-          [ ! -d "$(git rev-parse --git-path "$d")" ] || {
+        for p in rebase-merge rebase-apply/rebasing; do # a stopped "git am" has no "rebasing"
+          [ ! -e "$(git rev-parse --git-path "$p")" ] || {
             echo "A rebase is in progress. Finish or abort it before the push."; exit 1; }
         done
 ```
