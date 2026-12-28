@@ -122,7 +122,7 @@ go-development-skill/
 │       ├── makefile.md                       # Standard Makefile interface
 │       ├── modernization.md                  # Go 1.26 modernizers, go fix, errors.AsType
 │       ├── mutation-testing.md               # Gremlins test quality measurement
-│       ├── resilience.md                     # Pointer to go-cron's resilience wrappers
+│       ├── resilience.md                     # Pointer to go-cron's resilience wrappers, pool dials that block callers
 │       ├── reusable-workflows.md             # Reusable GitHub workflows for Go repos
 │       ├── single-build-release.md           # Single-build release pipeline
 │       └── testing.md                        # Build tags, race and Fiber v2 gotchas
