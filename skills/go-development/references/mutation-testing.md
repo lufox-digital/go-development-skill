@@ -277,7 +277,7 @@ file:
 ```
 
 ```bash
-PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${CLAUDE_SKILL_DIR}" ">=3.11") && env -u VIRTUAL_ENV -u CONDA_PREFIX uv run --python "$PY" "${CLAUDE_SKILL_DIR}/scripts/mutate.py" --tree . --mutations mutations.json --build 'go test -exec true ./...' --test 'go test -count=1 -run TestPool ./...'
+PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${CLAUDE_SKILL_DIR}" ">=3.11") && env -u VIRTUAL_ENV -u CONDA_PREFIX uv run --python "$PY" "${CLAUDE_SKILL_DIR}/scripts/mutate.py" --tree . --mutations mutations.json --build 'go test -exec true ./...' --test 'go test -v -p 1 -timeout 120s -count=1 -run TestPool ./...'
 ```
 
 - **Each mutation gets a fresh copy without `.git`,** so an uncommitted guard is
@@ -294,6 +294,9 @@ PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${C
   is stopped after `--timeout` seconds (900 by default) or `--max-output` MB of
   output (50 by default). The exit status is 0 only when every mutation was
   caught.
+- **Keep `-v -p 1` in the test command.** Without them, `go test` holds the
+  output of a package in memory until the package ends, so `--max-output` cannot
+  stop a mutation that prints without an end.
 - Where a mutation orphans a symbol, keep the symbol in use
   (`_ = slices.Clone(x)`, `_ = uuid.New()`), so that the defect is the only
   change.
