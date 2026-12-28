@@ -304,6 +304,16 @@ PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${C
   the copy belongs: `--test 'docker run --rm -v {tree}:/src:ro …'`. The time
   limit ends only the `docker` command, not the container, so give the tests a
   limit of their own (`go test -timeout`).
+- **`--tree` must hold everything that the tests read,** and `TMPDIR` must be
+  outside it. A `replace` or a link with a relative path out of the tree is not
+  found in the copy, so the run ends with exit status 2.
+- Write a `replace` that points into the tree with a relative path. With an
+  absolute path, Go compiles the original, and a mutation there counts as
+  `SURVIVED`.
+- The test command must print plain text, so do not use `go test -json`.
+- A process that a test starts in a process group or session of its own
+  (`Setpgid`, `Setsid`) is not ended. If it keeps a port, the next mutation can
+  count as `caught`: read the name of the failed test.
 
 `go test -exec true` is the gate, because it compiles the packages with their
 tests and applies the same vet checks as the test run, but starts `true` instead

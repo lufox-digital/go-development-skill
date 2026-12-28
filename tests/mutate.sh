@@ -157,6 +157,29 @@ has 'a.go:3:9: undefined: y' && ! has 'example.org/p9'
 check "the compiler message is shown, without the packages that passed" $?
 BUILD="$BUILD_OK"
 
+# shellcheck disable=SC2016 # the script's own shell expands it
+mutate "[$(one limit limit=3 limit=4)]" --test 'grep -q limit=3 code.txt || {
+for i in 1 2 3 4 5 6 7 8 9 10; do echo "=== RUN   Test$i"; echo "    --- PASS: Test$i/sub (0.00s)"; done
+echo "panic: test timed out after 2m"; for i in 1 2 3 4 5 6; do echo "goroutine $i"; done; exit 2; }'
+[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$' && has 'panic: test timed out' && ! has 'RUN|PASS'
+check "the reason is shown with the output of go test -v" $?
+
+printf '%s' "[$(one first limit=3 limit=4),$(one second color=red color=blue)]" >"$WORK/mutations.json"
+out="$(PYTHONIOENCODING=ascii python3 "$SCRIPT" --tree "$TREE" --mutations "$WORK/mutations.json" \
+    --test 'grep -q limit=3 code.txt || { echo "--- FAIL: TestÜ"; exit 1; }' 2>&1)"
+has '^caught +first$' && has '^SURVIVED +second$'; check "a name that the terminal cannot print does not end the run" $?
+
+mkdir "$TREE/cache"
+touch "$TREE/cache/module"
+chmod 555 "$TREE/cache"
+# shellcheck disable=SC2016 # the script's own shell expands it
+mutate "[$(one limit limit=3 limit=4),$(one color color=red color=blue)]" \
+    --test '[ "$(find .. -name module | wc -l)" -eq 1 ] || { echo "--- FAIL: TestCopies"; exit 1; }'
+check "a read-only folder of an earlier copy does not stay" "$((rc != 1))"
+has '^2 SURVIVED$'; check "each mutation finds one copy only" $?
+chmod 755 "$TREE/cache"
+rm -r "$TREE/cache"
+
 mutate "[$(one limit limit=3 limit=4)]" --timeout 1 \
     --test 'grep -q limit=3 code.txt || { echo "--- FAIL: TestA"; sleep 20; exit 1; }'
 [[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$'; check "the time limit wins over a named failure" $?

@@ -31,6 +31,7 @@ failed).
 
 import argparse
 import contextlib
+import io
 import json
 import os
 import re
@@ -102,6 +103,8 @@ def fresh_copy(tree, scratch):
         shutil.rmtree(used, ignore_errors=True)
     shutil.copytree(tree, copy, symlinks=True, ignore=shutil.ignore_patterns(".git"))
     for folder, folders, files in os.walk(copy):
+        # A folder that is read-only could not be removed again.
+        os.chmod(folder, os.stat(folder).st_mode | 0o700)
         for path in (Path(folder, name) for name in folders + files):
             if not path.is_symlink() or not path.readlink().is_absolute():
                 continue
@@ -151,8 +154,9 @@ def run(command, copy, args):
 
 
 def excerpt(output):
-    """The output without the packages that passed; the middle of a long one is cut."""
-    lines = [x for x in output.strip().splitlines() if not re.match(r"(ok|\?)\s", x)]
+    """The output without what started or passed; the middle of a long one is cut."""
+    noise = re.compile(r"(ok|\?)\s|=== |\s*--- (PASS|SKIP)")
+    lines = [x for x in output.strip().splitlines() if not noise.match(x)]
     if len(lines) > 14:
         lines[9:-4] = [f"... {len(lines) - 13} more lines"]
     return "\n".join("    " + line[:300] for line in lines)
@@ -233,6 +237,9 @@ def parse():
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="backslashreplace")
     args = parse()
     tree = Path(args.tree).resolve()
     if not tree.is_dir():
