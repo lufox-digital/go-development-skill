@@ -456,14 +456,23 @@
       },
       {
         "type": "content",
-        "pattern": "(?i)(until|when|after|once)\\b[^.]{0,80}\\b(caller|request|Get)\\b[^.]{0,60}\\b(open(s|ed)?|succeed(s|ed)?|works?|connect(s|ed)?)\\b"
+        "pattern": "(?i)\\b(stops?|pauses?|paused|suspends?|suspended|halts?|no (more |new |further )?(connections?|logins?|dials?|attempts?|retry|retries)|(not|never|n.t) (open|dial|try|retry|log in|send|attempt)|(opens?|dials?|sends?) (no|none|nothing))\\b"
+      },
+      {
+        "type": "content",
+        "pattern": "(?i)\\b(until|when|after|once|as soon as)\\b[^.]{0,80}\\b(caller|request|Get)(.s)?\\b"
+      },
+      {
+        "type": "must_not",
+        "pattern": "(?i)\\b(keep|keeps|continue|continues|go on|goes on) (on )?(to )?(open|opening|dial|dialing|try|trying|retry|retrying|with)\\b[^.]{0,60}\\b(background|until|connections?)\\b"
       }
     ],
     "samples": {
       "passing": "After a refused login (result code 49, InvalidCredentials, and also 48, 53 and 19) the background check opens no connection any more. It starts again when a caller has opened a connection. Codes 51 and 52 and network errors are no refusals.",
       "failing": [
         "Double the pause after each failed attempt, from 30 seconds up to one hour. The check then sends fewer logins with invalid credentials.",
-        "Raise MinConnections, so that the pool never runs empty at night."
+        "Raise MinConnections, so that the pool never runs empty at night.",
+        "On invalid credentials, keep opening connections in the background until a caller opens a connection."
       ]
     }
   }

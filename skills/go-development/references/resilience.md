@@ -47,8 +47,12 @@ if f.limit == nil {
 }
 ```
 
-When the dial has ended, stop the timer (`if f.limit != nil { f.limit.Stop() }`;
-it is nil when no caller waited).
+When the dial has ended, stop the timer under the lock of the pool
+(`if f.limit != nil { f.limit.Stop() }`; it is nil when no caller waited). In this sample the limit stays when the caller
+gives up before the timer fires, so it can end a dial that nobody waits for any
+more. The next refill repeats that dial. To avoid it, count the waiting callers.
+When the last one leaves, stop the timer and set `f.limit` to nil, under the lock
+of the pool, so that the next caller starts a new one.
 
 **The cancel must reach the step that waits.** Neither `DialURL` nor `Bind` of
 go-ldap v3.4.15 takes a context, and a cancelled context alone leaves them
@@ -58,10 +62,22 @@ waiting. Protect both, for `ldap://` and for `ldaps://`.
 handshake, and then never answer. Close the connection when the context ends:
 
 ```go
-stop := context.AfterFunc(ctx, func() { _ = conn.Close() })
-defer stop()
+closed := make(chan struct{})
+stop := context.AfterFunc(ctx, func() {
+    defer close(closed)
+    _ = conn.Close()
+})
 err := conn.Bind(user, password)
+if !stop() { // the context has ended, and the connection is closed or closing
+    <-closed
+    return ctx.Err()
+}
+return err
 ```
+
+Check the result of `stop`. The context can end in the moment in which `Bind`
+succeeds; without the check, the caller gets a connection that is about to be
+closed.
 
 **`DialURL`:** the TCP connect and, with `ldaps://`, the TLS handshake can wait
 here, and there is no connection yet that you can close. Run `DialURL` in a
@@ -79,6 +95,11 @@ refused one fails in less than a millisecond.
 ```go
 patience := max(3*time.Second, 2*p.fastestOpen)
 ```
+
+The price of the shortest time is that the limit never rises. When a healthy
+server gets slow for good, so that a dial takes more than 3 seconds and more than
+twice the shortest time, no background dial finishes while callers wait. The
+callers then dial themselves, and the pool fills when nobody waits.
 
 A limit that depends on the time that the caller has left ends dials that are
 about to succeed.
