@@ -14,6 +14,7 @@ Production-grade Go development patterns for building resilient services, job sc
 │   ├── evals/                      # Skill evaluations
 │   ├── references/                 # Detailed reference docs (see below)
 │   └── scripts/
+│       ├── mutate.py               # Runs a list of hand-written mutations
 │       └── verify-go-project.sh    # Go project verification
 ├── scripts/
 │   └── verify-harness.sh           # Harness consistency checker
@@ -29,6 +30,7 @@ Production-grade Go development patterns for building resilient services, job sc
 No build system scripts defined in composer.json. Basic operations:
 
 - `bash tests/verify-go-project.sh` -- test the Go project verifier
+- `bash tests/mutate.sh` -- test the mutation runner
 - `bash skills/go-development/scripts/verify-go-project.sh <dir>` -- verify a Go project's setup
 - `bash scripts/verify-harness.sh --status` -- check harness maturity level
 - `pre-commit run --all-files` -- run the local lint hooks (the local counterpart of Skill Validation)
