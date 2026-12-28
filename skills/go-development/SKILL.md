@@ -4,7 +4,7 @@
 name: go-development
 description: "Use when developing Go applications, implementing job schedulers or cron (netresearch/go-cron, ofelia), Docker API integrations, LDAP/AD clients, building resilient services with retry logic, setting up Go test suites (unit/integration/fuzz/mutation), or running golangci-lint."
 license: "(MIT AND CC-BY-SA-4.0). See LICENSE-MIT and LICENSE-CC-BY-SA-4.0"
-compatibility: "Requires go 1.21+, golangci-lint, docker."
+compatibility: "Requires go 1.21+, golangci-lint, docker; uv and Python 3.11+ for scripts/mutate.py."
 metadata:
   author: Lufox Digital GmbH
   version: "1.17.5"
@@ -60,7 +60,7 @@ Load as needed:
 | `references/fuzz-testing.md` | Go fuzzing patterns, security seeds |
 | `references/contracts-and-invariants.md` | Contracts, invariants, property tests |
 | `references/filepath-globs.md` | Deciding from whether a config path exists: Glob error loss, `\` on Windows, Lstat |
-| `references/mutation-testing.md` | Gremlins configuration, test quality measurement |
+| `references/mutation-testing.md` | Gremlins configuration, test quality measurement, `scripts/mutate.py` for a list of hand-written mutations |
 | `references/makefile.md` | Standard Makefile interface for CI/CD |
 | `references/performance.md` | Profiling and benchmark A/B, GOMAXPROCS in containers, inlining and PGO, os/exec copy buffers |
 | `references/modernization.md` | `go fix` modernizers and their build-tag trap, `errors.AsType[T]`, `b.Loop` |

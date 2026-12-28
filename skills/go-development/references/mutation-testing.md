@@ -3,6 +3,8 @@
 
 # Go Mutation Testing
 
+> `${CLAUDE_SKILL_DIR}` is a placeholder in this file: Claude Code replaces it only in `SKILL.md`, and the shell does not set it. Before you run a command or open a path from this file, replace it with the absolute path of the directory that holds this skill's `SKILL.md`. Claude Code prints that path as "Base directory for this skill" when the skill loads.
+
 Mutation testing measures test quality by introducing small code changes (mutations) and verifying tests detect them. Higher scores indicate more effective tests.
 
 ## Tool: Gremlins
@@ -264,33 +266,35 @@ Removing a call often orphans its import. `go test ./...` then exits non-zero on
 `"slices" imported and not used`, the loop sees a non-zero exit, and prints
 CAUGHT for a mutation no assertion ever saw. The run measured the compiler.
 
-Two rules follow:
+`scripts/mutate.py` runs a list of such defects and does not have this failure
+mode. Write the defects as JSON; each `old` text must occur exactly once in its
+file:
 
-- **Every mutation must build clean before its result counts.** Check for a
-  compiler diagnostic (`# package` lines, `[build failed]`), not just the exit
-  code. Where a mutation would orphan a symbol, keep it referenced —
-  `_ = slices.Clone(x)`, `_ = uuid.New()` — so the defect is the only change.
-- **Restore from a copy, never `git checkout -- <file>`.** That restores the last
-  *committed* state, discarding the guard you just wrote and have not committed.
-  `cp file /tmp/x.bak` first, `cp` back after each mutation, and run the full
-  suite at the end to prove the tree is the one you think it is.
-
-```bash
-cp pkg/thing.go /tmp/thing.bak
-# ... inject, then:
-if ! out=$(go vet ./... 2>&1); then
-  echo "DOES NOT BUILD — not evidence:"; echo "$out"
-else
-  go test ./...; echo "exit=$?"
-fi
-cp /tmp/thing.bak pkg/thing.go
+```json
+[
+  {"name": "limit ignored", "file": "pool.go", "old": "n >= max", "new": "false"}
+]
 ```
 
-The guard has to come first and it has to stop. `go build ... || echo warning`
-prints the warning and then runs the suite anyway, so the compile failure still
-reaches the exit code the loop reads — the sample would demonstrate the defect it
-exists to prevent. Keep the diagnostic rather than discarding it to
-`/dev/null`: "which mutation failed to build" is the thing you need next.
+```bash
+PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${CLAUDE_SKILL_DIR}" ">=3.11") && env -u VIRTUAL_ENV -u CONDA_PREFIX uv run --python "$PY" "${CLAUDE_SKILL_DIR}/scripts/mutate.py" --tree . --mutations mutations.json --build 'go vet ./...' --test 'go test -count=1 -run TestPool ./...'
+```
+
+- **It works on a copy without `.git`,** so an uncommitted guard is safe and an
+  interrupted run leaves no mutation behind. `git checkout -- <file>` as a
+  restore step discards such a guard, because it goes back to the last commit.
+- **It checks every `old` text before the first run, and runs the unchanged copy
+  first.** A list with a wrong anchor, or a suite that is red already, gives exit
+  status 2 and no result.
+- **`caught` needs the name of a failed test.** The other results are
+  `SURVIVED`, `DOES NOT BUILD` and `UNCLEAR` (the command failed and named no
+  test, for example after `panic: test timed out`). The exit status is 0 only
+  when every mutation was caught.
+- Where a mutation orphans a symbol, keep the symbol in use
+  (`_ = slices.Clone(x)`, `_ = uuid.New()`), so that the defect is the only
+  change.
+- For a runner in a container, write `{tree}` in both commands where the path of
+  the copy belongs: `--test 'docker run --rm -v {tree}:/src:ro …'`.
 
 `go vet` is the gate rather than `go build`, because `go test` runs vet too. A
 mutation that builds and only trips vet — a `%d` verb given a string, say —
