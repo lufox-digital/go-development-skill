@@ -73,6 +73,13 @@ pre-push:
                 done)
           [ -z "$bad" ] || { printf 'Unsigned commits:\n%s\n' "$bad"; exit 1; }
         done
+    no-rebase-in-progress:
+      # While a rebase is stopped, the branch still points to its old commits.
+      run: |
+        for p in rebase-merge rebase-apply/rebasing; do # a stopped "git am" has no "rebasing"
+          [ ! -e "$(git rev-parse --git-path "$p")" ] || {
+            echo "A rebase is in progress. Finish or abort it before the push."; exit 1; }
+        done
 ```
 
 Customize per project: add security scanning (gosec), mutation testing, etc.
@@ -87,6 +94,14 @@ rebase flattens them and drops their conflict resolutions), and start the next
 rebase with `git rebase -S`. Commits already on another remote are not
 checked: they are published history, and re-signing them would rewrite it. Drop the step in a
 repository whose commits are not signed.
+
+**A push during a stopped rebase.** Until a rebase ends, the branch name points
+to the commits from before it. `git push origin <branch>` then succeeds and sends
+exactly those, with their `fixup!` commits. That happened when a script ignored
+the exit code of a rebase that had stopped at a conflict, and the pull request
+opened with the old commits. The `no-rebase-in-progress` step stops every push
+from the worktree in which the rebase is stopped, but not one from another
+worktree of the same clone.
 
 **Pre-push timeout pitfall.** The `-short -timeout=60s` smoke-test stays fast
 *only if* slow/integration tests honor `-short` with a

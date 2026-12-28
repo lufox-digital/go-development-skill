@@ -321,6 +321,46 @@ unlock.Do(s.mu.Unlock)
 - **`sync.RWMutex` ordering:** when a writer unlocks, readers that were already blocked get the lock before a writer that is also waiting. A goroutine that blocks on `RLock` while the test holds `Lock` therefore runs before the production writer waiting behind it. That is what lets the test observe the old state in the window. This is how the standard library implements `Unlock` (`src/sync/rwmutex.go`), not a documented guarantee; the documentation promises only that a blocked `Lock` keeps new readers out.
 - **Assert on the attempt, not only on the outcome.** If the competing operation can be skipped silently (a full concurrency limit, a paused entry), assert that it did not run *and* that the state it would have consumed is still there.
 
+### A Test That Fails by Chance: Force the Order Before You Change Anything
+
+A green rerun says nothing about the cause. Write down the order of events that would give the failure message, force exactly that order, and run the **unchanged** test. If it fails with the same message, you have the cause. If it passes or fails with another message, the guess is wrong. Then read whether the product has the same fault, before you repair only the test. A longer timeout or a retry hides both.
+
+**Two channels that the producer closes.** A function sends a result or an error and then closes both channels. When it has ended before the test reads, a closed channel that got nothing is ready as well, and `select` picks one at random:
+
+```go
+// BAD: a failed Wait can look like status 0.
+select {
+case err := <-errCh:
+	require.Error(t, err)
+case resp := <-respCh: // closed: the zero value
+	t.Fatalf("got status %d", resp.StatusCode)
+}
+
+// GOOD: both channels are buffered and Wait always closes errCh, so this
+// receive returns in every case.
+require.Error(t, <-errCh)
+_, ok := <-respCh
+require.False(t, ok, "a failed Wait sends no status")
+```
+
+Production code that has to select over both checks `ok`, and reads the other channel before it treats a closed one as the end.
+
+Such a test hides well. In [ofelia#1092](https://github.com/lufox-digital/ofelia/pull/1092), 5,000 runs of the test alone under `-race` had no failure. 64 processes at the same time failed in 50 of 64,000 runs, and in 0 of 64,000 after the change. Count under load, before and after, from the root of the module:
+
+```bash
+( # a subshell, so that the cd ends with it
+dir=$(mktemp -d); go test -race -c -o "$dir/t" ./pkg && cd ./pkg || exit
+for i in $(seq 64); do # the timeout covers all 1,000 runs of a process: raise it for a slow test
+  GOMAXPROCS=2 "$dir/t" -test.run '^TestName$' -test.count=1000 -test.timeout=10m >"$dir/$i.log" 2>&1 &
+done; wait
+cat "$dir"/*.log | grep -c '^--- FAIL'       # failed runs
+grep -lE '^(PASS|FAIL)$' "$dir"/*.log | wc -l  # processes that ended: must be 64
+grep -l 'no tests to run' "$dir"/*.log       # must print nothing: a wrong name or build tag
+)
+```
+
+**A browser test.** In [ofelia#1093](https://github.com/lufox-digital/ofelia/pull/1093), a chromedp test failed once in the CI with "waiting for function failed: timeout". Holding back one suspected request in the page (a wrapper around `window.fetch`) made the unchanged test fail in 12 of 12 runs with that message, while 36 runs under load without the delay passed. The cause was a fault of the product: the page refused a save until an unrelated request had ended. Keep the delay in the test, at that place.
+
 ## Common Gotchas
 
 ### Integer to String Conversion
