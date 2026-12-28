@@ -148,6 +148,40 @@ mutate "[$(one limit limit=3 limit=4)]" \
     --test 'grep -q limit=3 code.txt || { echo "x--- FAIL: TestLimit (0.00s)"; exit 1; }'
 check "output without a line end before the marker" "$((rc != 0))"
 
+BUILD_OK="$BUILD"
+# shellcheck disable=SC2016 # the script's own shell expands it
+BUILD='! grep -q syntax code.txt || { echo "# example.org/a"; echo "./a.go:3:9: undefined: y"
+for i in 1 2 3 4 5 6 7 8 9; do echo "ok  	example.org/p$i	0.01s [no tests to run]"; done; echo FAIL; false; }'
+mutate "[$(one word limit=3 syntax)]"
+has 'a.go:3:9: undefined: y' && ! has 'example.org/p9'
+check "the compiler message is shown, without the packages that passed" $?
+BUILD="$BUILD_OK"
+
+mutate "[$(one limit limit=3 limit=4)]" --timeout 1 \
+    --test 'grep -q limit=3 code.txt || { echo "--- FAIL: TestA"; sleep 20; exit 1; }'
+[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$'; check "the time limit wins over a named failure" $?
+
+# 2 MB are enough to pass the limit of 1 MB. Never write an endless loop here:
+# with a defect in the limit, it fills the memory and the disk of the machine.
+mutate "[$(one limit limit=3 limit=4)]" --max-output 1 --timeout 10 \
+    --test 'grep -q limit=3 code.txt || { echo "--- FAIL: TestA"; head -c 2000000 /dev/zero | tr "\0" x; sleep 20; }'
+[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$' && has 'stopped after 1 MB of output'
+check "a command that prints too much is ended" $?
+
+mutate "[$(one first limit=3 limit=4),$(one second color=red color=blue)]" \
+    --test "grep -q limit=3 code.txt || { mkfifo '$TREE/pipe'; echo '--- FAIL: TestA'; exit 1; }"
+[[ "$rc" -eq 2 ]] && has '^caught +first$' && has 'aborted'; check "a copy that fails later ends the run with 2" $?
+rm -f "$TREE/pipe"
+
+mkdir "$WORK/tmp"
+printf '%s' "[$(one limit limit=3 limit=4)]" >"$WORK/mutations.json"
+out="$(TMPDIR="$WORK/tmp" timeout 2 python3 "$SCRIPT" --tree "$TREE" --mutations "$WORK/mutations.json" \
+    --test "sleep 4; touch $WORK/orphan" 2>&1)"
+sleep 3
+left="$(find "$WORK/tmp" -mindepth 1 -maxdepth 1; find "$WORK" -maxdepth 1 -name orphan)"
+out="$left"
+check "a stopped runner leaves no process and no copy" "$((${#left} > 0))"
+
 [[ "$(sha256sum "$TREE/code.txt")" = "$before" ]]; check "the tree itself is unchanged" $?
 
 echo "$count checks"

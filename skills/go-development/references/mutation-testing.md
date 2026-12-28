@@ -277,7 +277,7 @@ file:
 ```
 
 ```bash
-PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${CLAUDE_SKILL_DIR}" ">=3.11") && env -u VIRTUAL_ENV -u CONDA_PREFIX uv run --python "$PY" "${CLAUDE_SKILL_DIR}/scripts/mutate.py" --tree . --mutations mutations.json --build "go test -run '^$' ./..." --test 'go test -count=1 -run TestPool ./...'
+PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${CLAUDE_SKILL_DIR}" ">=3.11") && env -u VIRTUAL_ENV -u CONDA_PREFIX uv run --python "$PY" "${CLAUDE_SKILL_DIR}/scripts/mutate.py" --tree . --mutations mutations.json --build 'go test -exec true ./...' --test 'go test -count=1 -run TestPool ./...'
 ```
 
 - **Each mutation gets a fresh copy without `.git`,** so an uncommitted guard is
@@ -290,9 +290,10 @@ PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${C
   pattern that selects no test gives exit status 2 and no result.
 - **`caught` needs the name of a failed test.** The other results are
   `SURVIVED`, `DOES NOT BUILD` and `UNCLEAR` (the command failed and named no
-  test, for example after `panic: test timed out`, or it ran longer than
-  `--timeout`, 900 seconds by default). The exit status is 0 only when every
-  mutation was caught.
+  test, for example after `panic: test timed out`, or it was stopped). A command
+  is stopped after `--timeout` seconds (900 by default) or `--max-output` MB of
+  output (50 by default). The exit status is 0 only when every mutation was
+  caught.
 - Where a mutation orphans a symbol, keep the symbol in use
   (`_ = slices.Clone(x)`, `_ = uuid.New()`), so that the defect is the only
   change.
@@ -301,10 +302,12 @@ PY=$(env -u VIRTUAL_ENV -u CONDA_PREFIX uv python find --system --directory "${C
   limit ends only the `docker` command, not the container, so give the tests a
   limit of their own (`go test -timeout`).
 
-`go test -run '^$'` is the gate, because it compiles the packages with their
-tests and applies the same vet checks as the test run, but runs no test. A
-mutation that builds and only trips one of these checks — a `%d` verb given a
-string, say — passes a `go build` guard and then produces the identical
+`go test -exec true` is the gate, because it compiles the packages with their
+tests and applies the same vet checks as the test run, but starts `true` instead
+of the test binaries. `-run '^$'` still runs `init` and `TestMain`, so a
+mutation that breaks their setup would count as not built. A mutation that
+builds and only trips one of these checks — a `%d` verb given a string, say —
+passes a `go build` guard and then produces the identical
 `FAIL [build failed]` the section is about. `go vet ./...` is too strict: it runs
 more checks than `go test`, so a mutation that the tests can run, such as an
 early `return`, counts as not built.

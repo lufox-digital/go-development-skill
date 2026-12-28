@@ -9,7 +9,7 @@
 
 Usage:
   mutate.py --tree DIR --mutations FILE --test CMD [--build CMD]
-            [--timeout SEC] [--failed-re RE]
+            [--timeout SEC] [--max-output MB] [--failed-re RE]
 
 FILE is a JSON list. "old" must occur exactly once in "file" (relative to DIR):
   [{"name": "limit ignored", "file": "pool.go", "old": "n >= max", "new": "false"}]
@@ -23,9 +23,10 @@ Result per mutation:
   SURVIVED        the test command passed
   DOES NOT BUILD  the build command failed, so no test saw the mutation
   UNCLEAR         the test command failed without naming a failed test, or a
-                  command ran longer than the time limit
-Exit status: 0 all caught, 1 at least one other result, 2 nothing was measured
-(bad input, or the unchanged copy does not build, does not pass or runs no test).
+                  command was stopped, because it ran or printed too long
+Exit status: 0 all caught, 1 at least one other result, 2 no complete run (bad
+input; the unchanged copy does not build, does not pass or runs no test; a copy
+failed).
 """
 
 import argparse
@@ -33,12 +34,14 @@ import contextlib
 import json
 import os
 import re
+import select
 import shlex
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 
@@ -109,56 +112,68 @@ def fresh_copy(tree, scratch):
     return copy
 
 
-def run(command, copy, limit):
-    """Exit status (None after the time limit) and output of the command."""
-    with tempfile.TemporaryFile() as output:
-        process = subprocess.Popen(
-            ["sh", "-c", command.replace("{tree}", shlex.quote(str(copy)))],
-            cwd=copy,
-            stdin=subprocess.DEVNULL,
-            stdout=output,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-        try:
-            status = process.wait(limit)
-        except subprocess.TimeoutExpired:
-            status = None
-        finally:
-            # Also ends what the command left in the background.
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(process.pid, signal.SIGKILL)
-            process.wait()
-        output.seek(0)
-        return status, output.read().decode("utf-8", errors="replace")
+def run(command, copy, args):
+    """Exit status, output, and why the command was stopped ("" if it was not)."""
+    process = subprocess.Popen(
+        ["sh", "-c", command.replace("{tree}", shlex.quote(str(copy)))],
+        cwd=copy,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        bufsize=0,
+        start_new_session=True,
+    )
+    pipe = process.stdout
+    os.set_blocking(pipe.fileno(), False)
+    output, stopped = bytearray(), ""
+    deadline = time.monotonic() + args.timeout
+    try:
+        while not stopped and process.poll() is None:
+            if select.select([pipe], [], [], 0.1)[0]:
+                chunk = pipe.read(65536)
+                if chunk == b"":  # closed, but the command still runs
+                    time.sleep(0.1)
+                output += chunk or b""
+            if len(output) > args.max_output * 10**6:
+                stopped = f"stopped after {args.max_output} MB of output"
+            elif time.monotonic() > deadline:
+                stopped = f"stopped after {args.timeout:g} s"
+        # What the command wrote last; a pipe holds less than one more chunk.
+        output += (not stopped and pipe.read(1 << 20)) or b""
+    finally:
+        # Also ends what the command left in the background.
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+        pipe.close()
+    return process.returncode, output.decode("utf-8", errors="replace"), stopped
 
 
-def tail(output, lines=5):
-    return "\n".join("    " + line for line in output.strip().splitlines()[-lines:])
-
-
-def unclear(args, status, output):
-    reason = f"exit status {status}"
-    if status is None:
-        reason = f"stopped after {args.timeout:g} s"
-    return "UNCLEAR", f"    {reason}\n" + tail(output)
+def excerpt(output):
+    """The output without the packages that passed; the middle of a long one is cut."""
+    lines = [x for x in output.strip().splitlines() if not re.match(r"(ok|\?)\s", x)]
+    if len(lines) > 14:
+        lines[9:-4] = [f"... {len(lines) - 13} more lines"]
+    return "\n".join("    " + line[:300] for line in lines)
 
 
 def judge(args, copy, failed_re):
     """Result, detail and test output for the state of the copy."""
     if args.build:
-        status, output = run(args.build, copy, args.timeout)
-        if status is None:
-            return *unclear(args, status, output), output
+        status, output, stopped = run(args.build, copy, args)
+        if stopped:
+            return "UNCLEAR", f"    {stopped}\n{excerpt(output)}", output
         if status:
-            return "DOES NOT BUILD", tail(output), output
-    status, output = run(args.test, copy, args.timeout)
+            return "DOES NOT BUILD", excerpt(output), output
+    status, output, stopped = run(args.test, copy, args)
+    if stopped:
+        return "UNCLEAR", f"    {stopped}\n{excerpt(output)}", output
     if status == 0:
         return "SURVIVED", "", output
     failed = [m.group(1) for m in failed_re.finditer(output) if m.group(1)]
     if failed:
         return "caught", "    " + ", ".join(dict.fromkeys(failed)), output
-    return *unclear(args, status, output), output
+    return "UNCLEAR", f"    exit status {status}\n{excerpt(output)}", output
 
 
 def ran_no_test(output):
@@ -168,19 +183,45 @@ def ran_no_test(output):
     return bool(none) and not some
 
 
+def measure(args, tree, scratch, mutations, failed_re):
+    """Print the result of each mutation and return how often each one occurred."""
+    copy = fresh_copy(tree, scratch)
+    result, detail, output = judge(args, copy, failed_re)
+    if result != "SURVIVED":
+        fail(f"the unchanged copy does not pass ({result})\n{detail}")
+    if ran_no_test(output):
+        fail(f"no test ran in the unchanged copy\n{output.strip()[:1000]}")
+    counts = {}
+    for name, file, old, new, text in mutations:
+        target = fresh_copy(tree, scratch) / file
+        target.chmod(target.stat().st_mode | 0o200)
+        target.write_bytes(text.replace(old, new).encode("utf-8"))
+        result, detail, _ = judge(args, copy, failed_re)
+        counts[result] = counts.get(result, 0) + 1
+        print(f"{result:<14}  {name}", flush=True)
+        if detail:
+            print(detail, flush=True)
+    return counts
+
+
 def parse():
     parser = argparse.ArgumentParser(description="Run hand-written mutations.")
     parser.add_argument("--tree", required=True)
     parser.add_argument("--mutations", required=True)
     parser.add_argument("--test", required=True)
-    parser.add_argument(
-        "--build", default="", help="for Go: go test -run '^$' and the packages"
-    )
+    parser.add_argument("--build", default="", help="for Go: go test -exec true ./...")
     parser.add_argument(
         "--timeout",
         type=float,
         default=900,
         help="limit for each command in seconds (default: %(default)s)",
+    )
+    parser.add_argument(
+        "--max-output",
+        type=int,
+        default=50,
+        metavar="MB",
+        help="limit for the output of each command (default: %(default)s)",
     )
     parser.add_argument(
         "--failed-re",
@@ -203,29 +244,18 @@ def main():
         fail("--failed-re needs one group for the name of the test")
     mutations = load(args.mutations, tree)
 
-    counts = {}
+    # Ends the running command and removes the copy, see the "finally" of run().
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda received, _: sys.exit(128 + received))
     with tempfile.TemporaryDirectory(
         prefix="mutate-", ignore_cleanup_errors=True
     ) as directory:
-        scratch = Path(directory).resolve()
         try:
-            copy = fresh_copy(tree, scratch)
+            counts = measure(
+                args, tree, Path(directory).resolve(), mutations, failed_re
+            )
         except OSError as error:  # shutil.Error is one
-            fail(f"copy of {tree}: {error}")
-        result, detail, output = judge(args, copy, failed_re)
-        if result != "SURVIVED":
-            fail(f"the unchanged copy does not pass ({result})\n{detail}")
-        if ran_no_test(output):
-            fail(f"no test ran in the unchanged copy\n{tail(output)}")
-        for name, file, old, new, text in mutations:
-            target = fresh_copy(tree, scratch) / file
-            target.chmod(target.stat().st_mode | 0o200)
-            target.write_bytes(text.replace(old, new).encode("utf-8"))
-            result, detail, _ = judge(args, copy, failed_re)
-            counts[result] = counts.get(result, 0) + 1
-            print(f"{result:<14}  {name}", flush=True)
-            if detail:
-                print(detail, flush=True)
+            fail(f"aborted, copy of {tree}: {error}")
     print(", ".join(f"{n} {result}" for result, n in sorted(counts.items())))
     sys.exit(0 if set(counts) == {"caught"} else 1)
 
