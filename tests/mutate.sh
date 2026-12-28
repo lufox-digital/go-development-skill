@@ -44,6 +44,7 @@ before="$(sha256sum "$TREE/code.txt")"
 BUILD='! grep -q syntax code.txt'
 TEST='if grep -q crash code.txt; then echo "panic: timed out"; exit 2; fi
 grep -q "limit=3" code.txt || { echo "--- FAIL: TestLimit (0.00s)"; exit 1; }'
+unclear='^UNCLEAR +limit$'
 
 mutate() { # mutate <json> [options...] — sets out and rc
     printf '%s' "$1" >"$WORK/mutations.json"
@@ -130,7 +131,7 @@ rm "$TREE/link"
 
 mutate "[$(one limit limit=3 limit=4)]" --timeout 1 \
     --test 'grep -q limit=3 code.txt || { echo loop; sleep 20; exit 1; }'
-[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$' && has 'stopped after 1 s'; check "a command that hangs ends after the time limit" $?
+[[ "$rc" -eq 1 ]] && has "$unclear" && has 'stopped after 1 s'; check "a command that hangs ends after the time limit" $?
 
 SECONDS=0
 mutate "[$(one limit limit=3 limit=4)]" --test "{ sleep 3; touch $WORK/late; } & $TEST"
@@ -142,7 +143,7 @@ check "a process left in the background is ended" "$late"
 
 mutate "[$(one limit limit=3 limit=4)]" --failed-re '^(?:FAIL (\S+)|ERROR)' \
     --test 'grep -q limit=3 code.txt || { echo ERROR; exit 1; }'
-[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$'; check "a match without a name is unclear" $?
+[[ "$rc" -eq 1 ]] && has "$unclear"; check "a match without a name is unclear" $?
 
 mutate "[$(one limit limit=3 limit=4)]" \
     --test 'grep -q limit=3 code.txt || { echo "x--- FAIL: TestLimit (0.00s)"; exit 1; }'
@@ -161,7 +162,7 @@ BUILD="$BUILD_OK"
 mutate "[$(one limit limit=3 limit=4)]" --test 'grep -q limit=3 code.txt || {
 for i in 1 2 3 4 5 6 7 8 9 10; do echo "=== RUN   Test$i"; echo "    --- PASS: Test$i/sub (0.00s)"; done
 echo "panic: test timed out after 2m"; for i in 1 2 3 4 5 6; do echo "goroutine $i"; done; exit 2; }'
-[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$' && has 'panic: test timed out' && ! has 'RUN|PASS'
+[[ "$rc" -eq 1 ]] && has "$unclear" && has 'panic: test timed out' && ! has 'RUN|PASS'
 check "the reason is shown with the output of go test -v" $?
 
 printf '%s' "[$(one first limit=3 limit=4),$(one second color=red color=blue)]" >"$WORK/mutations.json"
@@ -182,13 +183,13 @@ rm -r "$TREE/cache"
 
 mutate "[$(one limit limit=3 limit=4)]" --timeout 1 \
     --test 'grep -q limit=3 code.txt || { echo "--- FAIL: TestA"; sleep 20; exit 1; }'
-[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$'; check "the time limit wins over a named failure" $?
+[[ "$rc" -eq 1 ]] && has "$unclear"; check "the time limit wins over a named failure" $?
 
 # 2 MB are enough to pass the limit of 1 MB. Never write an endless loop here:
 # with a defect in the limit, it fills the memory and the disk of the machine.
 mutate "[$(one limit limit=3 limit=4)]" --max-output 1 --timeout 10 \
     --test 'grep -q limit=3 code.txt || { echo "--- FAIL: TestA"; head -c 2000000 /dev/zero | tr "\0" x; sleep 20; }'
-[[ "$rc" -eq 1 ]] && has '^UNCLEAR +limit$' && has 'stopped after 1 MB of output'
+[[ "$rc" -eq 1 ]] && has "$unclear" && has 'stopped after 1 MB of output'
 check "a command that prints too much is ended" $?
 
 mutate "[$(one first limit=3 limit=4),$(one second color=red color=blue)]" \
