@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   go-ci:
-    uses: lufox-digital/shared-ci/.github/workflows/go-ci.yml@v3
+    uses: lufox-digital/shared-ci/.github/workflows/go-ci.yml@main
     with:
       go-version: "1.23"
       lint-timeout: 5m
@@ -90,7 +90,7 @@ Caller consumes outputs:
 ```yaml
 jobs:
   release:
-    uses: lufox-digital/shared-ci/.github/workflows/go-release.yml@v3
+    uses: lufox-digital/shared-ci/.github/workflows/go-release.yml@main
     # ...
 
   provenance:
@@ -107,21 +107,21 @@ Without exposed outputs, release gates degrade to "find the SHA by re-querying t
 
 ## Pinning Reusable Workflows
 
-Always reference reusable workflows by a released tag (or SHA), never by `@main`:
+The owner of the reusable workflow decides:
 
 ```yaml
-uses: lufox-digital/shared-ci/.github/workflows/go-ci.yml@v3      # preferred
-uses: lufox-digital/shared-ci/.github/workflows/go-ci.yml@<40-char-SHA>  # most strict
-uses: lufox-digital/shared-ci/.github/workflows/go-ci.yml@main    # AVOID — moving target
+uses: lufox-digital/shared-ci/.github/workflows/go-ci.yml@main             # your own organisation
+uses: other-org/shared-ci/.github/workflows/go-ci.yml@<40-char-SHA>  # v3  # another organisation
 ```
 
-`@main` means your CI behavior can change without a PR in the caller repo. A surprise lint failure from a reusable-workflow bump has no changelog in your repo — treat this as a supply-chain risk.
+- **Your own organisation:** call it at `@main`, never at a commit or a tag. A fix then reaches every caller at once, and no repository stays on an old copy. The review of a change happens in the repository of the workflow. A finding of CodeQL, zizmor or SonarCloud about `@main` on such a line is dismissed as won't fix.
+- **Another organisation:** pin it to a full commit SHA with the version as a comment. Nobody in your organisation reviews its changes, so a moving reference is a supply-chain risk.
 
 ## Migrating From Per-Repo Actions to Callers
 
 Incremental migration:
 
-1. Publish the reusable workflow in `shared-ci` with a `v0.x` tag.
+1. Merge the reusable workflow into `main` of `shared-ci`.
 2. In one pilot Go repo, swap the existing `.github/workflows/ci.yml` for a caller — open as PR, observe CI behavior for at least one merge cycle.
 3. Roll out to remaining repos only after the pilot is stable for a week.
 4. Delete per-repo action configs after callers are merged and CI is green on each.
@@ -210,7 +210,8 @@ Two neighbouring traps once the paths are correct:
 |--------------|-------------|-----|
 | `secrets: inherit` | All org secrets exposed to every action in the chain | Explicit `secrets: { NAME: ${{ secrets.NAME }} }` per secret |
 | Caller `permissions: write-all` | Overbroad; blast radius on compromised action | Enumerate only what the reusable workflow documents |
-| Reusable workflow pinned `@main` | Silent behavior drift | Pin to released tag or full SHA |
+| Workflow of your own organisation pinned to a commit or a tag | A fix never reaches this caller | Call it at `@main` |
+| Workflow of another organisation called at a branch | A change that nobody here reviewed runs in your CI | Pin it to a full commit SHA |
 | Missing outputs on reusable workflow | Downstream release gates can't get SHA/tag | Declare job outputs + workflow outputs |
 | Per-repo duplication of `golangci-lint` config | Drift across repos; 4× maintenance | Centralize in reusable workflow + `.golangci.yml` template |
 | `version: latest` for `golangci-lint-action` in CI | CI behavior drifts from local runs; rules fire in one but not the other | Pin the golangci-lint version in both; see `references/linting.md` → *golangci-lint: CI vs Local Version Drift* for the dual-`nolint` workaround when pinning isn't possible |
