@@ -25,6 +25,8 @@ permissions:
 
 jobs:
   go-ci:
+    # shared-ci belongs to the same organisation as the caller. For a workflow of another
+    # organisation, see "Pinning Reusable Workflows" below.
     uses: lufox-digital/shared-ci/.github/workflows/go-ci.yml@main
     with:
       go-version: "1.23"
@@ -90,7 +92,7 @@ Caller consumes outputs:
 ```yaml
 jobs:
   release:
-    uses: lufox-digital/shared-ci/.github/workflows/go-release.yml@main
+    uses: lufox-digital/shared-ci/.github/workflows/go-release.yml@main  # same organisation
     # ...
 
   provenance:
@@ -115,7 +117,8 @@ uses: other-org/shared-ci/.github/workflows/go-ci.yml@<40-char-SHA>  # v3  # ano
 ```
 
 - **Your own organisation:** call it at `@main`, never at a commit or a tag. A fix then reaches every caller at once, and no repository stays on an old copy. The review of a change happens in the repository of the workflow. A finding of CodeQL, zizmor or SonarCloud about `@main` on such a line is dismissed as won't fix.
-- **Another organisation:** pin it to a full commit SHA with the version as a comment. Nobody in your organisation reviews its changes, so a moving reference is a supply-chain risk.
+- **Another organisation:** pin it to a full commit SHA with the version as a comment. Nobody in your organisation reviews its changes, so a moving reference is a supply-chain risk. This holds above all when the call passes a secret.
+- **Exception:** the SLSA generator above refuses to run from a commit, so it keeps a version tag. A tag can be moved, and the generator gets a token that can write packages and attestations. Where the rules of the repository demand a commit, use the fallback that is described there.
 
 ## Migrating From Per-Repo Actions to Callers
 
