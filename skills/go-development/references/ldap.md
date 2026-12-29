@@ -166,6 +166,51 @@ Other Callers.
 simple-ldap-go does both since
 [PR 340](https://github.com/lufox-digital/simple-ldap-go/pull/340).
 
+### After a refused login, the application must not repeat it either
+
+A pool that stops is half of the work. The application on top still sends the
+login again: with a refresh on a timer, with each sign-in that searches the user
+as the service account, with each check of an open session. In ldap-manager
+these sent 86 refused logins in 130 seconds, and 4 with the rules below
+([#872](https://github.com/lufox-digital/ldap-manager/pull/872),
+[#874](https://github.com/lufox-digital/ldap-manager/pull/874)).
+
+**List every place that logs in as the service account before you design.** Also
+list every place that can set or end the refused state. In #874, five review
+rounds in a row each found one more point in this state.
+
+Keep one state for the whole application, "refused since", with these rules:
+
+- **One request per minute tests the login.** The others get the answer for a
+  directory that is not available. The sign-in page does not name the reason;
+  signed-in users and the log get it.
+- **The test uses a new connection.** One of the pool can be from before the
+  refusal: its search works, and the next login is refused all the same.
+- **Only a new login that worked ends the state.** A read never ends it: it can
+  use a connection from before the refusal, or have started before it.
+- **A test without an answer uses up the minute too.** After a timeout, the
+  directory can still have received and counted the login.
+- **Only the login of the service account counts.** A wrong password of a user,
+  or a locked user, gives the same result codes. Tell them apart by the
+  operation that failed. simple-ldap-go marks its own login with
+  `ErrClientBindRejected`, also for busy (51) and unavailable (52), so check the
+  result code as well, as in `refusesLogin` above.
+- **The readiness answer shows the state, the liveness answer does not.** A
+  restart by Kubernetes would only send the refused login again. Behind a load
+  balancer that checks the readiness, no request reaches the instance, so let the
+  refresh test the login too, after a long pause (30 minutes in ldap-manager) and
+  not at each tick. Document that a restart after the repair of the account
+  tests it at once.
+- **Check the time that is left before the test.** `time.Until(deadline)` can be
+  0 or less, and an option such as `WithTimeout` of simple-ldap-go reads that as
+  "not set" and waits for its default.
+- **A constructor sends one login.** `New` of simple-ldap-go sent a refused one
+  twice until v1.23.3: for the pool, and again for a direct connection.
+
+Test each rule with a server in the test process that counts the logins of the
+service account. For the whole application, see "Count the logins of two
+versions" below.
+
 ### Identity leak: rebind pooled connections after a user bind
 
 A password check binds a pooled connection **as the end user** (`conn.Bind(userDN, userPassword)`). If the pool returns that connection without restoring the service-account bind, the next borrower runs under the user's identity — an authorization leak. The pool above avoids it by rebinding as the service account on `Get`; if yours does not, rebind on the release path (and drop the connection if the rebind fails, rather than pooling a mis-bound one):
@@ -811,6 +856,36 @@ func TestLDAPIntegration(t *testing.T) {
 ```
 
 Wait for readiness with `WaitingFor` only, and add no `time.Sleep` after it: a fixed pause is paid once per container, not once per run. `slapd` logs `slapd starting` after the image has loaded its bootstrap data. In lufox-digital/simple-ldap-go a 5 s sleep and a 2 s poll interval in a suite that starts more than 100 containers made the CI job take 14.3 minutes; with the two wait strategies of the example, each polled every 100 ms, it takes 3.7 minutes (lufox-digital/simple-ldap-go#333).
+
+### Count the logins of two versions
+
+This shows what a change does to a real directory, for example after a refused
+login. Start one OpenLDAP container, give the released and the changed version a
+service account of its own, run both at the same time with the same requests,
+and count the logins per account in the log. osixia/openldap 2.6.15 logs each
+bind and its result by default:
+
+```python
+# count_binds.py <container>: result codes of the logins, per account
+import collections, re, subprocess, sys
+
+run = subprocess.run(
+    ["docker", "logs", sys.argv[1]], capture_output=True, text=True, check=True
+)
+who, count = {}, collections.Counter()
+for line in (run.stdout + run.stderr).splitlines():
+    if m := re.search(r'conn=(\d+) op=(\d+) BIND dn="([^"]+)" method', line):
+        who[m[1], m[2]] = m[3]
+    elif m := re.search(r"conn=(\d+) op=(\d+) RESULT tag=97 err=(\d+)", line):
+        if (m[1], m[2]) in who:
+            count[who[m[1], m[2]], f"err={m[3]}"] += 1
+for key, n in sorted(count.items()):
+    print(*key, n)
+```
+
+Count before and after the change of the password: the difference is the result.
+Also stop and start the container once, because a recovery after an outage is a
+different case than one after a refusal.
 
 ### CI Service Container Pattern (Without Testcontainers)
 

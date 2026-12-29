@@ -475,5 +475,33 @@
         "On invalid credentials, keep opening connections in the background until a caller opens a connection."
       ]
     }
+  },
+  {
+    "name": "ldap_app_refused_login",
+    "prompt": "Our Go web application finds the user with a service account at each sign-in and then checks the password of the user. When the directory refuses the service account, every sign-in sends that refused login again, and the account gets locked. The connection pool itself is already correct. How do you change the application?",
+    "assertions": [
+      {
+        "type": "content",
+        "pattern": "(?i)\\b(one|once|single|1)\\b[^.]{0,60}\\b(per|every|each|a)\\b[^.]{0,20}(minutes?|interval|seconds?|period|[0-9] ?s)\\b|\\b(every|each)\\b[^.]{0,20}(minutes?|interval|seconds?|period|[0-9] ?s)\\b[^.]{0,40}\\b(one|once|single|1)\\b"
+      },
+      {
+        "type": "content",
+        "pattern": "(?i)\\b(new|fresh|freshly|own|separate|dedicated|unpooled)\\b[^.]{0,20}\\bconnection\\b|\\boutside (of )?the pool\\b"
+      },
+      {
+        "type": "content",
+        "pattern": "(?i)\\b(user|users|visitor|visitors|person)\\b[^.]{0,80}(\\b(not|never|no)|n.t)\\b[^.]{0,30}\\b(set|sets|trip|trips|count|counts|start|starts|trigger|triggers|change|changes)\\b|\\bonly\\b[^.]{0,60}\\bservice.account\\b[^.]{0,30}\\b(set|sets|trip|trips|count|counts|start|starts|trigger|triggers|change|changes)\\b|(\\b(not|never|ignore)|n.t)\\b[^.]{0,60}\\b(user|users|visitor|visitors|person)\\b[^.]{0,40}\\b(passwords?|binds?|logins?|credentials|fails?)\\b|(\\b(not|never|ignore)|n.t)\\b[^.]{0,60}\\b(passwords?|binds?|logins?|credentials)\\b[^.]{0,30}\\b(user|users|visitor|visitors|person)\\b"
+      }
+    ],
+    "samples": {
+      "passing": "Keep one state for the application: refused since. While it is set, one request per minute tests the login of the service account with a new connection, because a connection of the pool can be from before the refusal. The others get the answer for a directory that is not available. A wrong password of a user does not set the state.",
+      "failing": [
+        "Raise the lockout threshold in the directory, so that the service account is not locked so fast.",
+          "Let one sign-in every minute try the login over the pool, and end the pause as soon as a search over the pool works.",
+          "Let only one sign-in per minute test the service account over a new connection. A wrong password of a user sets the refused state too.",
+        "Wait 10 seconds after each refused login and then let all sign-ins try it again over the connections of the pool.",
+        "Block every sign-in as soon as any login is refused, including the password check of a visitor, and end the block when a search over the pool works."
+      ]
+    }
   }
 ]
