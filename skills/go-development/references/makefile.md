@@ -159,6 +159,11 @@ Measured on one library: `./...` 80.3%, library alone 77.8%, threshold 79 — th
 gate reported green on a figure 2.5 points above the code it exists to guard,
 which had never met it.
 
+The same holds when you quote a coverage number. Say in the same sentence which files it
+includes and excludes, from the configuration that the gate reads (`codecov.yml`, the
+command in the `Makefile`). Check also that the last upload of the dashboard belongs to
+this commit.
+
 Name the population the threshold describes, and profile that — the change
 belongs in `test`, where the profile is written:
 
