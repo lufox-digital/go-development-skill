@@ -54,10 +54,11 @@ Before you compare two configurations, check that each arm did the same
 amount of work: count requests, job runs or rows in each arm. An arm that
 skips, rejects or queues work uses less CPU and looks faster.
 
-Before the first timing, also check that the two arms differ: compare the checksums of the
-two binaries. When only a setting differs, compare the value that each process logs. Two
-arms with the same result are an alarm, because both can be the same build. An exit code
-does not show this.
+Before the first timing, also check that the two arms differ in the change that you test.
+Two binaries with the same checksum are the same build. Different checksums prove little,
+because Go writes the commit into a binary: show that the changed code runs, for example
+with a log line or a counter. When only a setting differs, compare the value that each
+process logs. Two arms with the same result are an alarm. An exit code does not show this.
 
 Example: a scheduler with a global limit of 10 concurrent jobs, 30 jobs
 firing at the same second. With one thread, each job held its slot longer,

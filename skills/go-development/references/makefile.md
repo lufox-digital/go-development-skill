@@ -159,9 +159,10 @@ Measured on one library: `./...` 80.3%, library alone 77.8%, threshold 79 — th
 gate reported green on a figure 2.5 points above the code it exists to guard,
 which had never met it.
 
-The same holds when you quote a coverage number. Say in the same sentence which files it
-includes and excludes, from the configuration that the gate reads (`codecov.yml`, the
-command in the `Makefile`). Check also that the last upload of the dashboard belongs to
+The same holds when you quote a coverage number. Say in the same sentence where it comes
+from and which files it covers. The local gate covers the packages of its `go test`
+command (`COVERAGE_PACKAGES` below) and does not read `codecov.yml`. The Codecov dashboard
+applies the `ignore:` list of `codecov.yml`; check also that its last upload belongs to
 this commit.
 
 Name the population the threshold describes, and profile that — the change
