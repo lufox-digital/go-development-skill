@@ -43,11 +43,22 @@ the measurement shows, change one thing, and measure again.
   Report both numbers, also when the time does not move (a change can cut
   allocations and leave the run time the same).
 
+- **Compare with the branch that the work stands on,** which is not always `main`, and
+  take at least six runs of a benchmark or three runs of a load test for each side, and
+  use the median. A rebase over other changes
+  makes the measurement invalid: measure again against the new base before you push.
+
 ## 2. Both Arms Must Do the Same Work
 
 Before you compare two configurations, check that each arm did the same
 amount of work: count requests, job runs or rows in each arm. An arm that
 skips, rejects or queues work uses less CPU and looks faster.
+
+Before the first timing, also check that the two arms differ in the change that you test.
+Two binaries with the same checksum are the same build. Different checksums prove little,
+because Go writes the commit into a binary: show that the changed code runs, for example
+with a log line or a counter. When only a setting differs, compare the value that each
+process logs. Two arms with the same result are an alarm. An exit code does not show this.
 
 Example: a scheduler with a global limit of 10 concurrent jobs, 30 jobs
 firing at the same second. With one thread, each job held its slot longer,

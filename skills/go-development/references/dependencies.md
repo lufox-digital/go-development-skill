@@ -136,6 +136,15 @@ reconstructed fixtures test the reconstruction. Control-test the probe by
 injecting one difference and checking it reports it; a probe that cannot fail
 is not evidence.
 
+"0 differences" says something only about the inputs that the probe saw. Count for each
+branch of the code how often both sides reached it, and print the first real input of a
+rare branch: it is the test case for which the change exists.
+
+The same holds when you replace a parser or a reader of your own. Run the old and the new
+one over the same files, every test fixture and real files from the projects that use it,
+and explain each difference before the pull request. The old tests hold only the inputs
+that somebody thought of.
+
 **Read the advisory rather than a summary.** The advisory in this area may be
 against the module you are migrating *to*: `go-viper/mapstructure/v2` carries
 CVE-2025-11065 for `<= 2.3.0`, while the archived `mitchellh/mapstructure` has
