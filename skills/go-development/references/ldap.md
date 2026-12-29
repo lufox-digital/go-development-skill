@@ -874,11 +874,12 @@ run = subprocess.run(
 )
 who, count = {}, collections.Counter()
 for line in (run.stdout + run.stderr).splitlines():
-    if m := re.search(r'conn=(\d+) op=(\d+) BIND dn="([^"]+)" method', line):
-        who[m[1], m[2]] = m[3]
+    if m := re.search(r'conn=(\d+) op=(\d+) BIND dn="([^"]*)" method', line):
+        who[m[1], m[2]] = m[3] or "(anonymous)"
     elif m := re.search(r"conn=(\d+) op=(\d+) RESULT tag=97 err=(\d+)", line):
-        if (m[1], m[2]) in who:
-            count[who[m[1], m[2]], f"err={m[3]}"] += 1
+        # pop: after a restart the server uses the same numbers again
+        if dn := who.pop((m[1], m[2]), None):
+            count[dn, f"err={m[3]}"] += 1
 for key, n in sorted(count.items()):
     print(*key, n)
 ```

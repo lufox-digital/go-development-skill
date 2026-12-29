@@ -482,11 +482,11 @@
     "assertions": [
       {
         "type": "content",
-        "pattern": "(?i)\\b(one|once|single|1)\\b[^.]{0,60}\\b(per|every|each|a)\\b[^.]{0,20}(minutes?|interval|seconds?|period|[0-9] ?s)\\b|\\b(every|each)\\b[^.]{0,20}(minutes?|interval|seconds?|period|[0-9] ?s)\\b[^.]{0,40}\\b(one|once|single|1)\\b"
+        "pattern": "(?i)\\b(one|once|single|1)\\b[^.]{0,60}\\b(per|every|each|a)\\b[^.]{0,20}\\b(minutes?|60 ?s(ec(ond)?s?)?)\\b|\\b(every|each)\\b[^.]{0,20}\\b(minutes?|60 ?s(ec(ond)?s?)?)\\b[^.]{0,40}\\b(one|once|single|1)\\b"
       },
       {
         "type": "content",
-        "pattern": "(?i)\\b(new|fresh|freshly|own|separate|dedicated|unpooled)\\b[^.]{0,20}\\bconnection\\b|\\boutside (of )?the pool\\b"
+        "pattern": "(?i)\\b(new|fresh|freshly|own|separate|dedicated|unpooled)\\b[^.]{0,20}\\bconnections?\\b|\\boutside (of )?the pool\\b"
       },
       {
         "type": "content",
@@ -500,7 +500,8 @@
           "Let one sign-in every minute try the login over the pool, and end the pause as soon as a search over the pool works.",
           "Let only one sign-in per minute test the service account over a new connection. A wrong password of a user sets the refused state too.",
         "Wait 10 seconds after each refused login and then let all sign-ins try it again over the connections of the pool.",
-        "Block every sign-in as soon as any login is refused, including the password check of a visitor, and end the block when a search over the pool works."
+        "Block every sign-in as soon as any login is refused, including the password check of a visitor, and end the block when a search over the pool works.",
+          "While the service account is refused, let one request per second test its login over a new connection. A wrong password of a user does not set the state."
       ]
     }
   }
