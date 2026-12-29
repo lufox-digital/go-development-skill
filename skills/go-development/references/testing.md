@@ -345,6 +345,8 @@ require.False(t, ok, "a failed Wait sends no status")
 
 Production code that has to select over both checks `ok`, and reads the other channel before it treats a closed one as the end.
 
+**A context that has ended is such a channel as well.** Code that waits for a result and for `ctx.Done()` picks one at random when both are ready. So a test that passes an ended context and expects the `ctx.Done()` branch fails now and then. In [simple-ldap-go#348](https://github.com/lufox-digital/simple-ldap-go/pull/348) such a test helper removed another pull request from the merge queue; 3,600 runs without a delay had no failure, and a pause of 5 ms before the `select` let 53 of 60 fail. The product was right: it kept a connection that had answered. Let the helper repeat the step until the state is there. When the product must not go on after the end of the context, check `ctx.Err()` in the branch of the result as well: a check before the `select` misses a context that ends in between.
+
 Such a test hides well. In [ofelia#1092](https://github.com/lufox-digital/ofelia/pull/1092), 5,000 runs of the test alone under `-race` had no failure. 64 processes at the same time failed in 50 of 64,000 runs, and in 0 of 64,000 after the change. Count under load, before and after, from the root of the module:
 
 ```bash
